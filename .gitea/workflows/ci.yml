@@ -1,0 +1,65 @@
+name: sth-pocket
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: sth-pocket-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: sthdev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: heavy bun run typecheck
+      - name: Lint
+        run: heavy bun run lint
+      - name: Test
+        run: heavy bun run test
+      - name: Generated Swift matches the protocol
+        run: |
+          bun run gen:swift
+          git diff --exit-code -- ios/Shared/Protocol.generated.swift
+
+  ios:
+    needs: check
+    runs-on: macos
+    env:
+      POCKET_DEVICE: pocket-ci
+      POCKET_E2E_PORT: "8796"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Build and unit tests
+        working-directory: ios
+        run: |
+          scripts/mac-run.sh unit | tee unit.log
+          grep -q '\*\* TEST SUCCEEDED \*\*' unit.log
+      - name: End to end against the real server and a scripted agent
+        run: |
+          cd apps/server
+          POCKET_E2E_PUBLIC_URL="http://localhost:$POCKET_E2E_PORT" POCKET_SIMULATOR_DEVICE="$POCKET_DEVICE" \
+            POCKET_MAC_SCRIPT="$GITHUB_WORKSPACE/scripts/mac-local.sh" bun run e2e:harness > harness.log 2>&1 &
+          until curl -sf "http://127.0.0.1:$POCKET_E2E_PORT/health" > /dev/null; do sleep 1; done
+          cd "$GITHUB_WORKSPACE/ios"
+          scripts/mac-run.sh e2e "http://localhost:$POCKET_E2E_PORT" | tee e2e.log
+          grep -q '\*\* TEST EXECUTE SUCCEEDED \*\*' e2e.log
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: ios-e2e
+          path: |
+            ios/results/shots-e2e/e2e-*.png
+            apps/server/harness.log
+      - name: Free the disk
+        if: always()
+        working-directory: ios
+        run: |
+          rm -rf build results
+          xcrun simctl shutdown "$POCKET_DEVICE" || true
