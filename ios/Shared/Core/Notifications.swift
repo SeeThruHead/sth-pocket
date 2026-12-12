@@ -49,7 +49,7 @@ enum NotificationActions {
     let fromViews = message.views.flatMap { part in part.view.nodes.flatMap { buttons(for: $0, in: part.viewId) } }
     let fromCalls = message.parts.flatMap { part -> [NotificationButton] in
       guard case let .toolCall(call) = part else { return [] }
-      return decisionButtons(call.call, viewId: ViewId(message.id.rawValue), nodeId: Intents.toolCallNode(call.call.id))
+      return decisionButtons(call.call)
     }
     return Array((fromViews + fromCalls).prefix(limit))
   }
@@ -69,14 +69,13 @@ enum NotificationActions {
 
   static func item(actionIdentifier: String, text: String?, info: PushInfo, stamp: Stamp) -> OutboxItem? {
     if actionIdentifier == PushInfo.replyAction { return text.flatMap { typedReply($0, info: info, stamp: stamp) } }
-    guard let target = Target.parse(actionIdentifier) else { return nil }
-
-    if target.viewId.rawValue == info.push.messageId.rawValue {
-      return info.message.flatMap { decision(target, message: $0, stamp: stamp) }
+    if let decision = Decision.parse(actionIdentifier) {
+      return .decision(Intents.toolDecision(decision.call, verdict: decision.verdict, reason: nil, in: info.context, stamp: stamp))
     }
+    guard let target = Target.parse(actionIdentifier) else { return nil }
     guard let node = info.message?.view(target.viewId)?.nodes.first(where: { $0.id == target.nodeId }) else { return nil }
-    guard let action = action(of: node, approve: target.approve) else { return nil }
-    let intent = ViewIntent(messageId: info.push.messageId, viewId: target.viewId, nodeId: target.nodeId, action: action, input: nil)
+    guard case let .button(button) = node else { return nil }
+    let intent = ViewIntent(messageId: info.push.messageId, viewId: target.viewId, nodeId: target.nodeId, action: button.action, input: nil)
     guard case let .send(item) = Intents.outcome(intent, in: info.context, stamp: stamp, location: nil) else { return nil }
     return item
   }
@@ -96,53 +95,49 @@ enum NotificationActions {
     return item
   }
 
-  private static func decision(_ target: Target, message: AgentMessage, stamp: Stamp) -> OutboxItem? {
-    let call = message.parts.lazy.compactMap { part -> ToolCall? in
-      guard case let .toolCall(call) = part, Intents.toolCallNode(call.call.id) == target.nodeId else { return nil }
-      return call.call
-    }.first
-    return call.map { .reply(Intents.toolDecision($0.id, approve: target.approve, in: MessageContext(message), stamp: stamp)) }
-  }
-
   private static func buttons(for node: Node, in viewId: ViewId) -> [NotificationButton] {
     switch node {
     case let .button(button):
       guard Intents.serverAction(button.action) != nil else { return [] }
-      return [NotificationButton(identifier: Target(viewId: viewId, nodeId: button.id, approve: true).identifier, title: button.label, destructive: button.role == .destructive)]
+      return [NotificationButton(identifier: Target(viewId: viewId, nodeId: button.id).identifier, title: button.label, destructive: button.role == .destructive)]
     case let .toolCall(call):
-      return decisionButtons(call.call, viewId: viewId, nodeId: call.id)
+      return decisionButtons(call.call)
     default:
       return []
     }
   }
 
-  private static func decisionButtons(_ call: ToolCall, viewId: ViewId, nodeId: NodeId) -> [NotificationButton] {
+  private static func decisionButtons(_ call: ToolCall) -> [NotificationButton] {
     guard call.status == .needsApproval else { return [] }
     return [
-      NotificationButton(identifier: Target(viewId: viewId, nodeId: nodeId, approve: true).identifier, title: "Approve", destructive: false),
-      NotificationButton(identifier: Target(viewId: viewId, nodeId: nodeId, approve: false).identifier, title: "Deny", destructive: true)
+      NotificationButton(identifier: Decision(call: call.id, verdict: .approve).identifier, title: "Approve", destructive: false),
+      NotificationButton(identifier: Decision(call: call.id, verdict: .deny).identifier, title: "Deny", destructive: true)
     ]
-  }
-
-  private static func action(of node: Node, approve: Bool) -> Action? {
-    switch node {
-    case let .button(button): button.action
-    case let .toolCall(call): approve ? .approve(ApproveAction(toolCallId: call.call.id)) : .deny(DenyAction(toolCallId: call.call.id, reason: nil))
-    default: nil
-    }
   }
 
   private struct Target {
     let viewId: ViewId
     let nodeId: NodeId
-    let approve: Bool
 
-    var identifier: String { "node|\(approve ? "yes" : "no")|\(viewId.rawValue)|\(nodeId.rawValue)" }
+    var identifier: String { "node|\(viewId.rawValue)|\(nodeId.rawValue)" }
 
     static func parse(_ identifier: String) -> Target? {
-      let parts = identifier.split(separator: "|", maxSplits: 3).map(String.init)
-      guard parts.count == 4, parts[0] == "node" else { return nil }
-      return Target(viewId: ViewId(parts[2]), nodeId: NodeId(parts[3]), approve: parts[1] == "yes")
+      let parts = identifier.split(separator: "|", maxSplits: 2).map(String.init)
+      guard parts.count == 3, parts[0] == "node" else { return nil }
+      return Target(viewId: ViewId(parts[1]), nodeId: NodeId(parts[2]))
+    }
+  }
+
+  private struct Decision {
+    let call: ToolCallId
+    let verdict: ToolVerdict
+
+    var identifier: String { "tool|\(verdict.rawValue)|\(call.rawValue)" }
+
+    static func parse(_ identifier: String) -> Decision? {
+      let parts = identifier.split(separator: "|", maxSplits: 2).map(String.init)
+      guard parts.count == 3, parts[0] == "tool" else { return nil }
+      return Decision(call: ToolCallId(parts[2]), verdict: ToolVerdict(rawValue: parts[1]))
     }
   }
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 name=$1
 shift
-root=$HOME/code/sth-pocket-app/ios
+root=$(cd "$(dirname "$0")/.." && pwd)
+label=$(basename "$(dirname "$root")")
 log=$root/results/$name.log
 mkdir -p "$root/results"
 echo "waiting for lock $(date +%T)" > "$log"
@@ -10,4 +11,4 @@ trap 'rm -f /tmp/sth-pocket-build.lock' EXIT
 echo "lock taken $(date +%T)" >> "$log"
 "$HOME/.local/bin/heavy" "$root/scripts/mac-run.sh" "$@" >> "$log" 2>&1
 echo "DONE $(date +%T) exit $?" >> "$log"
-launchctl remove "pocket-app-$name"
+launchctl remove "$label-$name"

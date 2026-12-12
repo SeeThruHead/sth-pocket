@@ -95,6 +95,27 @@ struct WireTests {
     ])))
     #expect(decode(#"{"_tag":"Pong"}"#) == .pong)
   }
+
+  @Test func decodesDecisionThreadAndMessageExits() {
+    let decided = #"{"_tag":"Exit","requestId":"decision:00000000-0000-4000-8000-000000000004","exit":{"_tag":"Success","value":{"status":"accepted"}}}"#
+    let unknownCall = #"{"_tag":"Exit","requestId":"decision:00000000-0000-4000-8000-000000000005","exit":{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"ToolCallNotFound","messageId":"00000000-0000-4000-8000-0000000000e1","toolCallId":"x"}}]}}"#
+    let thread = #"{"_tag":"Exit","requestId":"thread:00000000-0000-4000-8000-000000000006","exit":{"_tag":"Success","value":{"thread":{"id":"00000000-0000-4000-8000-0000000000f1","conversationId":"00000000-0000-4000-8000-00000000c001","title":"","createdAt":1,"updatedAt":1},"status":"accepted"}}}"#
+    let missing = #"{"_tag":"Exit","requestId":"message:00000000-0000-4000-8000-0000000000e1","exit":{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"MessageNotFound","messageId":"00000000-0000-4000-8000-0000000000e1"}}]}}"#
+    let decode = { (text: String) in PhoneWire.decode(Data(text.utf8)) }
+
+    #expect(decode(decided) == .exit(.decisionSettled(IdempotencyKey("00000000-0000-4000-8000-000000000004"), .accepted(.accepted))))
+    #expect(decode(unknownCall) == .exit(.decisionSettled(IdempotencyKey("00000000-0000-4000-8000-000000000005"), .rejected("ToolCallNotFound"))))
+    #expect(decode(thread) == .exit(.threadSettled(IdempotencyKey("00000000-0000-4000-8000-000000000006"), .accepted(.accepted))))
+    #expect(decode(missing) == .exit(.messageFetched(Samples.messageId, nil)))
+  }
+
+  @Test func theAppSocketSaysItIsTheApp() {
+    let connection = Connection(server: Samples.url("http://pocket.example:8795/rpc/phone"), token: "abc")
+
+    #expect(connection.request(as: .app).value(forHTTPHeaderField: "X-Pocket-Client") == "app")
+    #expect(connection.request(as: .notification).value(forHTTPHeaderField: "X-Pocket-Client") == "notification")
+    #expect(connection.messageURL(Samples.messageId)?.absoluteString == "http://pocket.example:8795/messages/00000000-0000-4000-8000-0000000000e1")
+  }
 }
 
 @Suite("Notifications")
@@ -141,7 +162,9 @@ struct NotificationTests {
     let deny = NotificationActions.item(actionIdentifier: buttons.last?.identifier ?? "", text: nil, info: info(message), stamp: Samples.stamp(4))
 
     #expect(buttons.map(\.title) == ["Approve", "Deny"])
-    #expect(deny?.reply?.action == .deny(DenyAction(toolCallId: ToolCallId("deploy-1"), reason: nil)))
+    #expect(deny?.decision?.toolCallId == ToolCallId("deploy-1"))
+    #expect(deny?.decision?.verdict == .deny)
+    #expect(deny?.reply == nil)
   }
 
   @Test func theExpandedCardSendsThroughTheOutboxAndSettles() {

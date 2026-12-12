@@ -37,13 +37,13 @@ enum Reducer {
       return (with(state) { $0.expanded = $0.expanded.symmetricDifference([id]) }, [])
     case let .toolDecided(messageId, call, approve, stamp):
       guard let message = state.log?.message(messageId) else { return (state, []) }
-      return enqueue(state, .reply(Intents.toolDecision(call, approve: approve, in: MessageContext(message), stamp: stamp)))
+      return enqueue(state, .decision(Intents.toolDecision(call, verdict: approve ? .approve : .deny, reason: nil, in: MessageContext(message), stamp: stamp)))
     case let .directionsTapped(place):
       return (state, [.openFirst(Directions.urls(to: place))])
     case let .threadSelected(thread):
       return (with(state) { $0.selectedThread = thread; $0.sheet = nil }, [])
-    case let .newThreadTapped(id, at):
-      return newThread(state, id, at)
+    case let .newThreadTapped(id, stamp):
+      return newThread(state, id, stamp)
     case let .sheetShown(sheet):
       return (with(state) { $0.sheet = sheet; $0.settingsDraft = sheet == .settings ? .of($0.connection) : $0.settingsDraft }, [])
     case let .settingsEdited(draft):
@@ -138,8 +138,11 @@ enum Reducer {
       return logged(state, events)
     case let .listed(conversations):
       return listed(state, conversations)
-    case let .turnSettled(key, settlement), let .replySettled(key, settlement):
+    case let .turnSettled(key, settlement), let .replySettled(key, settlement),
+         let .decisionSettled(key, settlement), let .threadSettled(key, settlement):
       return settled(state, key, settlement)
+    case .messageFetched:
+      return (state, [])
     case .registered:
       return (with(state) { $0.registeredToken = $0.pushToken }, [])
     case .subscriptionEnded(.conversationNotFound):
@@ -210,10 +213,11 @@ enum Reducer {
     }
   }
 
-  private static func newThread(_ state: AppState, _ id: ThreadId, _ at: EpochMillis) -> Step {
+  private static func newThread(_ state: AppState, _ id: ThreadId, _ stamp: Stamp) -> Step {
     guard let log = state.log else { return (state, []) }
-    let thread = TopicThread(id: id, conversationId: log.conversation.id, title: "New thread", createdAt: at, updatedAt: at)
-    return (with(state) { $0.draftThreads = $0.draftThreads + [thread]; $0.selectedThread = id; $0.sheet = nil }, [])
+    let thread = TopicThread(id: id, conversationId: log.conversation.id, title: "", createdAt: stamp.at, updatedAt: stamp.at)
+    let drafted = with(state) { $0.draftThreads = $0.draftThreads + [thread]; $0.selectedThread = id; $0.sheet = nil }
+    return enqueue(drafted, .thread(Intents.newThread(id, in: log.conversation.id, stamp: stamp)))
   }
 
   private static func located(_ state: AppState, _ location: Location) -> Step {

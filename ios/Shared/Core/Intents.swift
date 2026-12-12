@@ -60,8 +60,12 @@ enum Intents {
       return .open(([open.url] + open.fallbacks).compactMap { URL(string: $0.rawValue) })
     case let .setLocal(local):
       return .setLocal(intent.viewId, key: local.key, value: local.value)
-    case .reply, .approve, .deny:
-      return serverAction(intent.action).map { .send(.reply(reply(intent, action: $0, in: context, stamp: stamp))) } ?? .nothing
+    case let .reply(reply):
+      return .send(.reply(self.reply(intent, action: .reply(reply), in: context, stamp: stamp)))
+    case let .approve(approve):
+      return .send(.decision(toolDecision(approve.toolCallId, verdict: .approve, reason: nil, in: context, stamp: stamp)))
+    case let .deny(deny):
+      return .send(.decision(toolDecision(deny.toolCallId, verdict: .deny, reason: deny.reason, in: context, stamp: stamp)))
     case .unknown:
       return .nothing
     }
@@ -88,18 +92,20 @@ enum Intents {
     )
   }
 
-  static func toolDecision(_ call: ToolCallId, approve: Bool, in context: MessageContext, stamp: Stamp) -> Reply {
-    let action: ServerAction = approve ? .approve(ApproveAction(toolCallId: call)) : .deny(DenyAction(toolCallId: call, reason: nil))
-    return Reply(
+  static func toolDecision(_ call: ToolCallId, verdict: ToolVerdict, reason: String?, in context: MessageContext, stamp: Stamp) -> ToolDecision {
+    ToolDecision(
       idempotencyKey: stamp.key,
       conversationId: context.conversationId,
       messageId: context.messageId,
-      viewId: ViewId(context.messageId.rawValue),
-      nodeId: toolCallNode(call),
-      action: action,
-      input: nil,
+      toolCallId: call,
+      verdict: verdict,
+      reason: reason,
       sentAt: stamp.at
     )
+  }
+
+  static func newThread(_ id: ThreadId, in conversation: ConversationId, stamp: Stamp) -> NewThread {
+    NewThread(idempotencyKey: stamp.key, conversationId: conversation, threadId: id, title: nil, createdAt: stamp.at)
   }
 
   static func toolCallNode(_ call: ToolCallId) -> NodeId {

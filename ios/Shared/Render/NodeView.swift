@@ -62,7 +62,7 @@ struct NodeView: View {
       ToolCallCard(
         call: call.call,
         expanded: context.expanded.contains(call.call.id),
-        pending: context.pending.contains(call.id),
+        pending: context.pending.contains(call.id) || context.pending.contains(Intents.toolCallNode(call.call.id)),
         onToggle: { context.send(.toggle(call.call.id)) },
         onDecide: { approve in context.send(.action(call.id, Self.decision(call.call.id, approve), input: nil)) }
       )
@@ -239,9 +239,11 @@ private struct FieldView: View {
       TextField(field.placeholder, text: Binding(get: { text }, set: { context.send(.field(field.id, $0)) }), axis: field.multiline ? .vertical : .horizontal)
         .textFieldStyle(.roundedBorder)
         .onSubmit(submit)
+        .accessibilityIdentifier("field-\(field.id.rawValue)")
       Button(context.pending.contains(field.id) ? "Sending…" : field.submitLabel, action: submit)
         .buttonStyle(.bordered)
         .disabled(text.isEmpty || context.pending.contains(field.id))
+        .accessibilityIdentifier("submit-\(field.id.rawValue)")
     }
   }
 

@@ -13,10 +13,10 @@ struct ThreadSwitcher: View {
         }
         Section("Topic threads") {
           ForEach(Feed.threads(state), id: \.id) { thread in
-            row(title: thread.title, subtitle: Self.when(thread.updatedAt), thread: thread.id)
+            row(title: thread.shownTitle, subtitle: Self.when(thread.updatedAt), thread: thread.id)
           }
           Button {
-            store.send(.newThreadTapped(ThreadId(UUID().uuidString), at: store.stamp().at))
+            store.send(.newThreadTapped(ThreadId(UUID().uuidString), store.stamp()))
           } label: {
             Label("New thread", systemImage: "plus.bubble")
           }

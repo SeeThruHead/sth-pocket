@@ -13,7 +13,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     Task {
-      let message = await OneShot.message(info.push.messageId, in: info.push.conversationId, connection: connection, timeout: 6)
+      let message = await OneShot.fetchMessage(info.push.messageId, connection: connection, timeout: 6)
       let attachment = await Self.attachment(message?.views.lazy.flatMap(\.view.imageUrls).first)
       UNUserNotificationCenter.current().setNotificationCategories([NotificationActions.category(for: message)])
       contentHandler(Self.enriched(request.content, message: message, attachment: attachment))

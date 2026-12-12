@@ -11,8 +11,8 @@ final class RpcSocket: @unchecked Sendable {
   private let deliver: @Sendable (SocketEvent) -> Void
   private let finished = Latch()
 
-  init(connection: Connection, deliver: @escaping @Sendable (SocketEvent) -> Void) {
-    self.task = URLSession.shared.webSocketTask(with: connection.request)
+  init(connection: Connection, role: ClientRole, deliver: @escaping @Sendable (SocketEvent) -> Void) {
+    self.task = URLSession.shared.webSocketTask(with: connection.request(as: role))
     self.deliver = deliver
   }
 
@@ -104,7 +104,7 @@ final class Latch: @unchecked Sendable {
 enum SocketStream {
   static func open(_ connection: Connection) -> (AsyncStream<SocketEvent>, RpcSocket) {
     let (stream, continuation) = AsyncStream.makeStream(of: SocketEvent.self)
-    let socket = RpcSocket(connection: connection) { event in
+    let socket = RpcSocket(connection: connection, role: .notification) { event in
       continuation.yield(event)
       if case .closed = event { continuation.finish() }
     }
@@ -114,7 +114,7 @@ enum SocketStream {
 }
 
 enum OneShot {
-  static func message(_ id: MessageId, in conversation: ConversationId, connection: Connection, timeout: Double) async -> AgentMessage? {
+  static func message(_ id: MessageId, connection: Connection, timeout: Double) async -> AgentMessage? {
     let (stream, socket) = SocketStream.open(connection)
     let deadline = Task { try? await Task.sleep(for: .seconds(timeout)); socket.close() }
     defer { deadline.cancel(); socket.close() }
@@ -123,11 +123,11 @@ enum OneShot {
       .compactMap { event -> AgentMessage?? in
         switch event {
         case .opened:
-          socket.send(.subscribe(SubscribeRequest(conversationId: conversation, sinceRevision: nil)))
+          socket.send(.getMessage(MessageRequest(messageId: id)))
           return nil
-        case let .rpc(.events(events)):
-          return .some(ConversationLog.messageIn(events, id))
-        case .rpc(.subscriptionEnded), .closed:
+        case let .rpc(.messageFetched(fetched, message)) where fetched == id:
+          return .some(message)
+        case .closed:
           return .some(nil)
         case .rpc:
           return nil
@@ -136,6 +136,16 @@ enum OneShot {
       .first { _ in true }
 
     return found ?? nil
+  }
+
+  static func fetchMessage(_ id: MessageId, connection: Connection, timeout: Double) async -> AgentMessage? {
+    guard let url = connection.messageURL(id) else { return nil }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = timeout
+    request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+    guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    return try? JSONDecoder().decode(AgentMessage.self, from: data)
   }
 
   static func drain(_ items: [OutboxItem], connection: Connection, timeout: Double) async -> Set<IdempotencyKey> {
@@ -160,7 +170,8 @@ enum OneShot {
     case .opened:
       items.forEach { socket.send($0.request) }
       return await settled(&iterator, socket: socket, items: items, done: done)
-    case let .rpc(.turnSettled(key, settlement)), let .rpc(.replySettled(key, settlement)):
+    case let .rpc(.turnSettled(key, settlement)), let .rpc(.replySettled(key, settlement)),
+         let .rpc(.decisionSettled(key, settlement)), let .rpc(.threadSettled(key, settlement)):
       let next = settlement.isFinal ? done.union([key]) : done
       return await settled(&iterator, socket: socket, items: items, done: next)
     case .rpc:
@@ -175,15 +186,6 @@ extension Settlement {
   var isFinal: Bool {
     guard case .failed = self else { return true }
     return false
-  }
-}
-
-extension ConversationLog {
-  static func messageIn(_ events: [ConversationEvent], _ id: MessageId) -> AgentMessage? {
-    events.lazy.compactMap { event -> AgentMessage? in
-      guard case let .snapshot(snapshot) = event else { return nil }
-      return snapshot.entries.compactMap(\.message).first { $0.id == id }
-    }.first
   }
 }
 

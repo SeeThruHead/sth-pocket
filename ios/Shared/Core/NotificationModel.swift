@@ -44,7 +44,7 @@ enum NotificationModel {
       return intended(state, intent, stamp)
     case let .decided(call, approve, stamp):
       guard let message = state.message else { return (state, []) }
-      let item = OutboxItem.reply(Intents.toolDecision(call, approve: approve, in: MessageContext(message), stamp: stamp))
+      let item = OutboxItem.decision(Intents.toolDecision(call, verdict: approve ? .approve : .deny, reason: nil, in: MessageContext(message), stamp: stamp))
       return sending(state, item, node: Intents.toolCallNode(call))
     case let .directions(place):
       return (state, [.open(Directions.urls(to: place))])
@@ -52,7 +52,7 @@ enum NotificationModel {
       return (with(state) { $0.expanded = $0.expanded.symmetricDifference([call]) }, [])
     case let .delivered(keys):
       let delivered = state.sent.filter { keys.contains($0.key) }
-      let nodes = Set(delivered.compactMap(\.reply).map(\.nodeId))
+      let nodes = Set(delivered.compactMap(\.pendingNode).map(\.1))
       let next = with(state) {
         $0.pending.subtract(nodes)
         $0.sent = $0.sent.filter { !keys.contains($0.key) }

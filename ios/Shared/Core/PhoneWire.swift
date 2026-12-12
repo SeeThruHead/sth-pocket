@@ -5,6 +5,9 @@ enum PhoneRequest: Hashable, Sendable {
   case listConversations
   case sendTurn(NewTurn)
   case sendReply(Reply)
+  case decideToolCall(ToolDecision)
+  case createThread(NewThread)
+  case getMessage(MessageRequest)
   case register(DeviceRegistration)
 
   var id: String {
@@ -13,6 +16,9 @@ enum PhoneRequest: Hashable, Sendable {
     case .listConversations: "list"
     case let .sendTurn(turn): "turn:\(turn.idempotencyKey.rawValue)"
     case let .sendReply(reply): "reply:\(reply.idempotencyKey.rawValue)"
+    case let .decideToolCall(decision): "decision:\(decision.idempotencyKey.rawValue)"
+    case let .createThread(thread): "thread:\(thread.idempotencyKey.rawValue)"
+    case let .getMessage(request): "message:\(request.messageId.rawValue)"
     case let .register(device): "register:\(device.token.prefix(12))"
     }
   }
@@ -23,6 +29,9 @@ enum PhoneRequest: Hashable, Sendable {
     case .listConversations: "ListConversations"
     case .sendTurn: "SendTurn"
     case .sendReply: "SendReply"
+    case .decideToolCall: "DecideToolCall"
+    case .createThread: "CreateThread"
+    case .getMessage: "GetMessage"
     case .register: "RegisterDevice"
     }
   }
@@ -45,6 +54,9 @@ enum RpcEvent: Hashable, Sendable {
   case listed([Conversation])
   case turnSettled(IdempotencyKey, Settlement)
   case replySettled(IdempotencyKey, Settlement)
+  case decisionSettled(IdempotencyKey, Settlement)
+  case threadSettled(IdempotencyKey, Settlement)
+  case messageFetched(MessageId, AgentMessage?)
   case registered
   case subscriptionEnded(SubscriptionEnd)
 }
@@ -63,6 +75,9 @@ enum PhoneWire {
     case .listConversations: envelope(request, Optional<Int>.none)
     case let .sendTurn(payload): envelope(request, payload)
     case let .sendReply(payload): envelope(request, payload)
+    case let .decideToolCall(payload): envelope(request, payload)
+    case let .createThread(payload): envelope(request, payload)
+    case let .getMessage(payload): envelope(request, payload)
     case let .register(payload): envelope(request, payload)
     }
   }
@@ -103,6 +118,12 @@ enum PhoneWire {
       return outcome(TurnAccepted.self, data).map { .exit(.turnSettled(IdempotencyKey(key), settlement($0.map(\.status)))) }
     case "reply":
       return outcome(ReplyAccepted.self, data).map { .exit(.replySettled(IdempotencyKey(key), settlement($0.map(\.status)))) }
+    case "decision":
+      return outcome(DecisionAccepted.self, data).map { .exit(.decisionSettled(IdempotencyKey(key), settlement($0.map(\.status)))) }
+    case "thread":
+      return outcome(ThreadAccepted.self, data).map { .exit(.threadSettled(IdempotencyKey(key), settlement($0.map(\.status)))) }
+    case "message":
+      return outcome(AgentMessage.self, data).map { .exit(.messageFetched(MessageId(key), try? $0.get())) }
     case "register":
       return .exit(.registered)
     case "subscribe":
@@ -230,3 +251,6 @@ extension ExitValue {
 extension Array: ExitValue where Element: Decodable {}
 extension TurnAccepted: ExitValue {}
 extension ReplyAccepted: ExitValue {}
+extension DecisionAccepted: ExitValue {}
+extension ThreadAccepted: ExitValue {}
+extension AgentMessage: ExitValue {}

@@ -87,7 +87,7 @@ enum AppAction: Hashable, Sendable {
   case toolDecided(MessageId, ToolCallId, approve: Bool, Stamp)
   case directionsTapped(Coordinate)
   case threadSelected(ThreadId?)
-  case newThreadTapped(ThreadId, at: EpochMillis)
+  case newThreadTapped(ThreadId, Stamp)
   case sheetShown(Sheet?)
   case settingsEdited(SettingsDraft)
   case settingsSaved

@@ -3,7 +3,7 @@ set -uo pipefail
 export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")/.."
 
-device=pocket-app
+device=${POCKET_DEVICE:-pocket-app}
 bundle=com.shanekeulen.pocket
 server=http://localhost:8795
 destination="platform=iOS Simulator,name=$device"
@@ -25,6 +25,29 @@ case "$1" in
   device)
     xcodebuild -project Pocket.xcodeproj -scheme Pocket -destination "generic/platform=iOS" -derivedDataPath build \
       -allowProvisioningUpdates build 2>&1 | grep -E "$filter|signing|Signing|provision" | head -40
+    ;;
+  e2e)
+    harness=$2
+    result=results/e2e.xcresult
+    xcodebuild -project Pocket.xcodeproj -scheme Pocket -destination "$destination" -derivedDataPath build \
+      $adhoc build-for-testing 2>&1 | grep -E "error:|\*\* " | head -40
+    xcrun simctl boot "$device" 2>/dev/null
+    xcrun simctl bootstatus "$device" -b >/dev/null
+    rm -rf "$result" results/shots-e2e
+    TEST_RUNNER_POCKET_HARNESS="$harness" xcodebuild -project Pocket.xcodeproj -scheme Pocket -destination "$destination" \
+      -derivedDataPath build $adhoc test-without-building -only-testing:PocketUITests/PocketE2ETests -resultBundlePath "$result" 2>&1 \
+      | grep --line-buffered -E "Test Case|error:|TEST|POCKET|XCTAssert|\*\* " | tail -60
+    xcrun xcresulttool export attachments --path "$result" --output-path results/shots-e2e >/dev/null 2>&1
+    python3 - results/shots-e2e <<'PY'
+import json, os, shutil, sys
+folder = sys.argv[1]
+for test in json.load(open(os.path.join(folder, "manifest.json"))):
+  for attachment in test["attachments"]:
+    stem = attachment.get("suggestedHumanReadableName", "").split("_")[0]
+    if stem.startswith("e2e-"):
+      shutil.copy(os.path.join(folder, attachment["exportedFileName"]), os.path.join(folder, stem + os.path.splitext(attachment["exportedFileName"])[1]))
+      print("shot", stem)
+PY
     ;;
   ui)
     test_name=$2

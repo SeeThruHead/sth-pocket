@@ -3,6 +3,8 @@ import Foundation
 enum OutboxPayload: Codable, Hashable, Sendable {
   case turn(NewTurn)
   case reply(Reply)
+  case decision(ToolDecision)
+  case thread(NewThread)
 }
 
 struct OutboxItem: Codable, Hashable, Sendable {
@@ -18,10 +20,20 @@ struct OutboxItem: Codable, Hashable, Sendable {
     OutboxItem(key: reply.idempotencyKey, payload: .reply(reply), createdAt: reply.sentAt)
   }
 
+  static func decision(_ decision: ToolDecision) -> OutboxItem {
+    OutboxItem(key: decision.idempotencyKey, payload: .decision(decision), createdAt: decision.sentAt)
+  }
+
+  static func thread(_ thread: NewThread) -> OutboxItem {
+    OutboxItem(key: thread.idempotencyKey, payload: .thread(thread), createdAt: thread.createdAt)
+  }
+
   var request: PhoneRequest {
     switch payload {
     case let .turn(turn): .sendTurn(turn)
     case let .reply(reply): .sendReply(reply)
+    case let .decision(decision): .decideToolCall(decision)
+    case let .thread(thread): .createThread(thread)
     }
   }
 
@@ -29,6 +41,21 @@ struct OutboxItem: Codable, Hashable, Sendable {
     switch payload {
     case let .turn(turn): turn.conversationId
     case let .reply(reply): reply.conversationId
+    case let .decision(decision): decision.conversationId
+    case let .thread(thread): thread.conversationId
+    }
+  }
+
+  var decision: ToolDecision? {
+    guard case let .decision(decision) = payload else { return nil }
+    return decision
+  }
+
+  var pendingNode: (MessageId, NodeId)? {
+    switch payload {
+    case let .reply(reply): (reply.messageId, reply.nodeId)
+    case let .decision(decision): (decision.messageId, Intents.toolCallNode(decision.toolCallId))
+    case .turn, .thread: nil
     }
   }
 

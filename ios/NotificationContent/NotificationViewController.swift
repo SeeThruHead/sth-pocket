@@ -104,7 +104,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func fetch(_ info: PushInfo) {
     guard let connection = SettingsStore.connection else { return send(.fetched(nil)) }
     Task {
-      let message = await OneShot.message(info.push.messageId, in: info.push.conversationId, connection: connection, timeout: 4)
+      let message = await OneShot.message(info.push.messageId, connection: connection, timeout: 4)
       send(.fetched(message))
     }
   }

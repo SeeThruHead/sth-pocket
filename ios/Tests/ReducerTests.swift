@@ -231,12 +231,26 @@ struct IntentTests {
     #expect(Feed.pendingNodes(state, Samples.messageId) == [NodeId("note")])
   }
 
-  @Test func aToolDecisionRepliesAboutTheMessage() {
-    let (state, _) = Reducer.reduce(Samples.live(), .toolDecided(Samples.messageId, ToolCallId("deploy-1"), approve: true, Samples.stamp(6)))
-    let reply = state.outbox.first?.reply
+  @Test func aToolDecisionNamesTheToolCallAndItsVerdict() {
+    let (state, effects) = Reducer.reduce(Samples.live(), .toolDecided(Samples.messageId, ToolCallId("deploy-1"), approve: true, Samples.stamp(6)))
+    let decision = state.outbox.first?.decision
 
-    #expect(reply?.action == .approve(ApproveAction(toolCallId: ToolCallId("deploy-1"))))
-    #expect(reply?.viewId.rawValue == Samples.messageId.rawValue)
+    #expect(decision?.toolCallId == ToolCallId("deploy-1"))
+    #expect(decision?.verdict == .approve)
+    #expect(decision?.messageId == Samples.messageId)
+    #expect(effects.contains(.send(.decideToolCall(decision ?? Intents.toolDecision(ToolCallId("x"), verdict: .deny, reason: nil, in: MessageContext(Samples.message()), stamp: Samples.stamp(0))))))
+    #expect(Feed.pendingNodes(state, Samples.messageId) == [Intents.toolCallNode(ToolCallId("deploy-1"))])
+  }
+
+  @Test func aNewThreadIsCreatedOnTheServerThroughTheOutbox() {
+    let thread = ThreadId("00000000-0000-4000-8000-0000000000f1")
+    let (state, effects) = Reducer.reduce(Samples.live(), .newThreadTapped(thread, Samples.stamp(8)))
+    let created = NewThread(idempotencyKey: Samples.stamp(8).key, conversationId: Samples.conversationId, threadId: thread, title: nil, createdAt: Samples.stamp(8).at)
+
+    #expect(state.selectedThread == thread)
+    #expect(state.outbox == [.thread(created)])
+    #expect(effects == [.saveOutbox(.thread(created)), .send(.createThread(created))])
+    #expect(Feed.threadTitle(state) == "New thread")
   }
 
   @Test func setLocalRevealsWithoutTheServer() {

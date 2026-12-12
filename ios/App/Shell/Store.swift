@@ -78,7 +78,7 @@ final class Store {
 
   private func connect(_ connection: Connection, generation: Int) {
     socket?.close()
-    let next = RpcSocket(connection: connection) { [weak self] event in
+    let next = RpcSocket(connection: connection, role: .app) { [weak self] event in
       DispatchQueue.main.async {
         MainActor.assumeIsolated { self?.receive(event, generation: generation) }
       }

@@ -46,11 +46,11 @@ enum Feed {
 
   static func threadTitle(_ state: AppState) -> String {
     guard let selected = state.selectedThread else { return "Pocket" }
-    return threads(state).first { $0.id == selected }?.title ?? "Thread"
+    return threads(state).first { $0.id == selected }?.shownTitle ?? "Thread"
   }
 
   static func pendingNodes(_ state: AppState, _ messageId: MessageId) -> Set<NodeId> {
-    Set(state.outbox.compactMap(\.reply).filter { $0.messageId == messageId }.map(\.nodeId))
+    Set(state.outbox.compactMap(\.pendingNode).filter { $0.0 == messageId }.map(\.1))
   }
 
   static func fields(_ state: AppState, _ messageId: MessageId) -> [NodeId: String] {
@@ -90,4 +90,8 @@ enum Feed {
   static func distance(_ from: Coordinate, _ to: Coordinate) -> Double {
     CLLocation(latitude: from.lat, longitude: from.lng).distance(from: CLLocation(latitude: to.lat, longitude: to.lng))
   }
+}
+
+extension TopicThread {
+  var shownTitle: String { title.isEmpty ? "New thread" : title }
 }

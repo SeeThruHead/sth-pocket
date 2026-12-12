@@ -13,9 +13,22 @@ enum AppGroup {
   }
 }
 
+enum ClientRole: String, Codable, Hashable, Sendable {
+  case app
+  case notification
+}
+
 struct Connection: Codable, Hashable, Sendable {
   let server: URL
   let token: String
+
+  func messageURL(_ id: MessageId) -> URL? {
+    var parts = URLComponents(url: server, resolvingAgainstBaseURL: false)
+    parts?.scheme = server.scheme == "wss" || server.scheme == "https" ? "https" : "http"
+    parts?.path = "/messages/\(id.rawValue)"
+    parts?.query = nil
+    return parts?.url
+  }
 
   var socketURL: URL {
     var parts = URLComponents(url: server, resolvingAgainstBaseURL: false) ?? URLComponents()
@@ -24,10 +37,11 @@ struct Connection: Codable, Hashable, Sendable {
     return parts.url ?? server
   }
 
-  var request: URLRequest {
+  func request(as role: ClientRole) -> URLRequest {
     var request = URLRequest(url: socketURL)
     request.timeoutInterval = 15
     if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    request.setValue(role.rawValue, forHTTPHeaderField: "X-Pocket-Client")
     return request
   }
 
