@@ -78,7 +78,7 @@ final class LiveActivityService {
 @MainActor
 final class RouteService {
   var deliver: (AppAction) -> Void = { _ in }
-  private static let snapshotSize = CGSize(width: 360, height: 80)
+  private static let snapshotSize = CGSize(width: 104, height: 80)
   private static let pathLimit = 160
 
   func directions(_ request: DirectionsRequest) {
@@ -97,9 +97,9 @@ final class RouteService {
 
   func snapshot(_ request: SnapshotRequest) {
     let options = MKMapSnapshotter.Options()
-    options.region = MapFrame.region([request.from, request.to] + request.path)
+    options.mapRect = MapFrame.rect(request.walkAhead, aspect: Self.snapshotSize.width / Self.snapshotSize.height)
     options.size = Self.snapshotSize
-    options.scale = 2
+    options.scale = 3
     options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
     options.pointOfInterestFilter = .excludingAll
     MKMapSnapshotter(options: options).start { [weak self] snapshot, error in
@@ -134,20 +134,37 @@ final class RouteService {
 }
 
 enum MapFrame {
-  static let minimumSpan = 0.004
-  static let padding = 1.5
+  static let minimumMetres = 300.0
+  static let paddingFraction = 0.18
 
-  static func region(_ coordinates: [Coordinate]) -> MKCoordinateRegion {
-    let lats = coordinates.map(\.lat)
-    let lngs = coordinates.map(\.lng)
-    let (minLat, maxLat) = (lats.min() ?? 0, lats.max() ?? 0)
-    let (minLng, maxLng) = (lngs.min() ?? 0, lngs.max() ?? 0)
-    let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
-    let span = MKCoordinateSpan(
-      latitudeDelta: max(minimumSpan, (maxLat - minLat) * padding),
-      longitudeDelta: max(minimumSpan, (maxLng - minLng) * padding * 1.4)
+  static func rect(_ walk: [Coordinate], aspect: Double) -> MKMapRect {
+    let points = walk.map { MKMapPoint(CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)) }
+    let xs = points.map(\.x)
+    let ys = points.map(\.y)
+    let bounds = MKMapRect(
+      x: xs.min() ?? 0,
+      y: ys.min() ?? 0,
+      width: (xs.max() ?? 0) - (xs.min() ?? 0),
+      height: (ys.max() ?? 0) - (ys.min() ?? 0)
     )
-    return MKCoordinateRegion(center: center, span: span)
+    let minimumSide = minimumMetres * MKMapPointsPerMeterAtLatitude(walk.first?.lat ?? 0)
+    return padded(atLeast(bounds, minimum: minimumSide), aspect: aspect)
+  }
+
+  private static func atLeast(_ bounds: MKMapRect, minimum: Double) -> MKMapRect {
+    bounds.insetBy(dx: -max(0, minimum - bounds.width) / 2, dy: -max(0, minimum - bounds.height) / 2)
+  }
+
+  private static func padded(_ bounds: MKMapRect, aspect: Double) -> MKMapRect {
+    let width = bounds.width / (1 - 2 * paddingFraction)
+    let height = bounds.height / (1 - 2 * paddingFraction)
+    let framed = MKMapSize(width: max(width, height * aspect), height: max(height, width / aspect))
+    return MKMapRect(
+      x: bounds.midX - framed.width / 2,
+      y: bounds.midY - framed.height / 2,
+      width: framed.width,
+      height: framed.height
+    )
   }
 }
 
@@ -159,16 +176,16 @@ enum MapDrawing {
     let point = { (coordinate: Coordinate) in snapshot.point(for: CLLocationCoordinate2D(latitude: coordinate.lat, longitude: coordinate.lng)) }
     return renderer.pngData { context in
       snapshot.image.draw(at: .zero)
-      line(through: request.path.map(point), in: context.cgContext)
-      dot(at: point(request.to), colour: .white, ring: UIColor(white: 0.1, alpha: 1), radius: 7, in: context.cgContext)
-      dot(at: point(request.from), colour: .systemBlue, ring: .white, radius: 7, in: context.cgContext)
+      line(through: request.path.isEmpty ? [] : request.walkAhead.map(point), in: context.cgContext)
+      dot(at: point(request.to), colour: .white, ring: UIColor(white: 0.1, alpha: 1), radius: 5, in: context.cgContext)
+      dot(at: point(request.from), colour: .systemBlue, ring: .white, radius: 5, in: context.cgContext)
     }
   }
 
   private static func line(through points: [CGPoint], in context: CGContext) {
     guard let first = points.first else { return }
     context.setStrokeColor(UIColor.systemBlue.cgColor)
-    context.setLineWidth(5)
+    context.setLineWidth(3.5)
     context.setLineCap(.round)
     context.setLineJoin(.round)
     context.move(to: first)
@@ -181,7 +198,7 @@ enum MapDrawing {
     context.setFillColor(ring.cgColor)
     context.fillEllipse(in: outer)
     context.setFillColor(colour.cgColor)
-    context.fillEllipse(in: outer.insetBy(dx: 2.5, dy: 2.5))
+    context.fillEllipse(in: outer.insetBy(dx: 1.8, dy: 1.8))
   }
 }
 

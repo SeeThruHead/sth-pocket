@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2433"/>
+      <stop offset="1" stop-color="#0E1218"/>
+    </linearGradient>
+    <linearGradient id="pocket" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4C8DFF"/>
+      <stop offset="1" stop-color="#2F6BEA"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#background)"/>
+  <path d="M232 332 H792 V560 C792 718 668 812 512 812 C356 812 232 718 232 560 Z" fill="url(#pocket)"/>
+  <path d="M286 386 H738 V556 C738 680 640 756 512 756 C384 756 286 680 286 556 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="14" stroke-dasharray="34 26" stroke-linecap="round"/>
+  <rect x="200" y="300" width="624" height="72" rx="36" fill="#FFFFFF"/>
+  <circle cx="742" cy="262" r="92" fill="#FF9E33" stroke="#141A24" stroke-width="28"/>
+</svg>

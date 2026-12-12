@@ -210,6 +210,15 @@ struct RouteMathTests {
     #expect(travel.nextStep(remainingMetres: 100) == nil)
   }
 
+  @Test func theMapFramesOnlyTheWalkStillAhead() {
+    let walked = Coordinate(lat: 41.9010, lng: 12.4740)
+    let venezia = Coordinate(lat: 41.8958, lng: 12.4826)
+    let request = SnapshotRequest(id: ActivityId(rawValue: "trip"), ref: MapSnapshotRef(rawValue: "trip-1"), from: venezia, to: Samples.colosseum, path: [walked, Samples.pantheon, venezia, Samples.colosseum])
+
+    #expect(request.walkAhead == [venezia, venezia, Samples.colosseum, Samples.colosseum])
+    #expect(RouteMath.pathAhead([], from: venezia).isEmpty)
+  }
+
   @Test func aDetourIsNeverShorterThanTheStraightLine() {
     #expect(RouteMath.detour(routeMetres: 100, from: Samples.pantheon, to: Samples.colosseum) == 1)
     #expect(RouteMath.detour(routeMetres: 2000, from: Samples.pantheon, to: Samples.colosseum) > 1.2)

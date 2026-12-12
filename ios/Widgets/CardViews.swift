@@ -125,21 +125,25 @@ struct Bar: View {
 
 struct MapImage: View {
   let ref: MapSnapshotRef?
-  let height: CGFloat
+  let size: CGSize
 
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.08))
+      RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.08))
       image.map { Image(uiImage: $0).resizable().scaledToFill() }
     }
-    .frame(height: height)
-    .frame(maxWidth: .infinity)
-    .clipShape(RoundedRectangle(cornerRadius: 14))
+    .frame(width: size.width, height: size.height)
+    .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 
   private var image: UIImage? {
     ref.flatMap { UIImage(contentsOfFile: MapSnapshots.file($0, in: AppGroup.folder).path) }
   }
+}
+
+enum RouteMap {
+  static let lockScreen = CGSize(width: 104, height: 80)
+  static let island = CGSize(width: 96, height: 64)
 }
 
 struct EtaTimer: View {
@@ -155,39 +159,36 @@ struct RouteLockScreen: View {
   let route: RouteCard
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      MapImage(ref: route.snapshot, height: 70)
-      HStack(alignment: .center, spacing: 10) {
-        Badge(card: .route(route))
-        VStack(alignment: .leading, spacing: 2) {
-          Text(route.arrived ? "Arrived" : route.destination)
-            .font(.headline)
-            .foregroundStyle(.white)
-            .lineLimit(1)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 12) {
+        MapImage(ref: route.snapshot, size: RouteMap.lockScreen)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            CardIcon(card: .route(route), size: 15)
+            Text(route.arrived ? "Arrived" : route.destination)
+              .font(.headline)
+              .foregroundStyle(.white)
+              .lineLimit(1)
+            Spacer(minLength: 4)
+            if !route.arrived {
+              EtaTimer(eta: route.eta)
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 84, alignment: .trailing)
+            }
+          }
           (route.arrived ? Text(route.destination) : subtitle)
             .font(.subheadline)
             .foregroundStyle(Palette.secondary)
             .lineLimit(1)
-        }
-        Spacer(minLength: 4)
-        if !route.arrived {
-          VStack(alignment: .trailing, spacing: 0) {
-            EtaTimer(eta: route.eta)
-              .font(.system(size: 24, weight: .bold, design: .rounded))
+          if !route.nextStep.isEmpty, !route.arrived {
+            Label(route.nextStep, systemImage: "arrow.turn.up.right")
+              .font(.subheadline.weight(.medium))
               .foregroundStyle(.white)
-              .multilineTextAlignment(.trailing)
-              .frame(maxWidth: 92, alignment: .trailing)
-            Text("to go")
-              .font(.caption)
-              .foregroundStyle(Palette.secondary)
+              .lineLimit(2)
           }
         }
-      }
-      if !route.nextStep.isEmpty, !route.arrived {
-        Label(route.nextStep, systemImage: "arrow.turn.up.right")
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(.white)
-          .lineLimit(1)
       }
       Bar(fraction: route.progress, tint: route.arrived ? Palette.done : Palette.route)
     }
@@ -385,19 +386,21 @@ struct IslandBottom: View {
   var body: some View {
     switch card {
     case let .route(route):
-      VStack(alignment: .leading, spacing: 8) {
-        MapImage(ref: route.snapshot, height: 92)
-        HStack {
-          Text(route.arrived ? "Arrived" : route.nextStep)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.white)
+      HStack(alignment: .center, spacing: 12) {
+        MapImage(ref: route.snapshot, size: RouteMap.island)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(route.arrived ? "Arrived" : "\(route.distance) to go")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(route.arrived ? Palette.done : .white)
             .lineLimit(1)
-          Spacer()
-          Text(route.distance)
-            .font(.subheadline)
-            .foregroundStyle(Palette.secondary)
+          if !route.nextStep.isEmpty, !route.arrived {
+            Label(route.nextStep, systemImage: "arrow.turn.up.right")
+              .font(.footnote)
+              .foregroundStyle(Palette.secondary)
+              .lineLimit(2)
+          }
         }
-        Bar(fraction: route.progress, tint: route.arrived ? Palette.done : Palette.route)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
     case let .progress(progress):
       VStack(alignment: .leading, spacing: 8) {

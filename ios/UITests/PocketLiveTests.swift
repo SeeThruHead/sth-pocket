@@ -33,14 +33,15 @@ final class PocketLiveTests: XCTestCase {
     _ = change(["id": "deploy-42", "end": ["state": deploy(fraction: 1, step: "Live on STHBAZZ", status: "done", etaMinutes: nil), "dismiss": "immediate"]])
     unlock(app)
 
-    _ = change(["id": "train-florence", "start": ["title": "Frecciarossa to Florence", "state": ["_tag": "countdown", "title": "Frecciarossa to Florence", "target": millis(inMinutes: 42)]]])
+    _ = change(["id": "train-florence", "start": ["title": "Frecciarossa 9531 to Firenze Santa Maria Novella", "state": ["_tag": "countdown", "title": "Frecciarossa 9531 to Firenze Santa Maria Novella", "target": millis(inMinutes: 42)]]])
     sleep(3)
     lockAndWake()
     shot("live-lock-countdown")
-    _ = change(["id": "train-florence", "end": ["state": ["_tag": "countdown", "title": "Frecciarossa to Florence", "target": millis(inMinutes: 42)], "dismiss": "immediate"]])
+    _ = change(["id": "train-florence", "end": ["state": ["_tag": "countdown", "title": "Frecciarossa 9531 to Firenze Santa Maria Novella", "target": millis(inMinutes: 42)], "dismiss": "immediate"]])
     unlock(app)
 
     _ = change(["id": "trip-colosseum", "start": ["title": "To the Colosseum", "state": route(remaining: 2100, progress: 0, etaMinutes: 26, nextStep: "Head south on Via della Rotonda")]])
+    allowAlerts()
     sleep(10)
     XCUIDevice.shared.press(.home)
     sleep(3)

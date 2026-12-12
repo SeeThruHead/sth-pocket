@@ -74,9 +74,19 @@ struct SnapshotRequest: Hashable, Sendable {
   let from: Coordinate
   let to: Coordinate
   let path: [Coordinate]
+
+  var walkAhead: [Coordinate] {
+    [from] + RouteMath.pathAhead(path, from: from) + [to]
+  }
 }
 
 enum RouteMath {
+  static func pathAhead(_ path: [Coordinate], from position: Coordinate) -> [Coordinate] {
+    let distances = path.map { metres($0, position) }
+    guard let nearest = distances.indices.min(by: { distances[$0] < distances[$1] }) else { return [] }
+    return Array(path[nearest...])
+  }
+
   static let earthRadiusMetres = 6_371_000.0
 
   static func metres(_ from: Coordinate, _ to: Coordinate) -> Double {
