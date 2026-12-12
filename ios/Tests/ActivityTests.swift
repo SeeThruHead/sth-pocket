@@ -95,7 +95,7 @@ struct ActivityReducerTests {
 
   @Test func directionsSetTheEtaAndNextStep() {
     let started = tripStarted(with(Samples.live()) { $0.location = Samples.location(Samples.pantheon, 10_000) })
-    let directions = RouteDirections(from: Samples.pantheon, travel: Travel(seconds: 1200, metres: 2000, nextStep: "Turn right onto Via del Seminario"), path: [Samples.pantheon, Samples.colosseum])
+    let directions = RouteDirections(from: Samples.pantheon, travel: Travel(seconds: 1200, metres: 2000, steps: [RouteStep(instruction: "Start on Via della Rotonda", metresToGo: 2000), RouteStep(instruction: "Turn right onto Via del Seminario", metresToGo: 1880)]), path: [Samples.pantheon, Samples.colosseum])
     let (state, effects) = Reducer.reduce(started, .directionsFound(Samples.tripId, directions, Samples.stamp(3, at: 10_000)))
     let route = state.activities[Samples.tripId]?.route
 
@@ -195,9 +195,19 @@ struct RouteMathTests {
   }
 
   @Test func theEtaScalesTheRoutesTimeByTheDistanceLeft() {
-    let eta = RouteMath.eta(now: EpochMillis(0), travel: Travel(seconds: 600, metres: 1000, nextStep: ""), remainingMetres: 500)
+    let eta = RouteMath.eta(now: EpochMillis(0), travel: Travel(seconds: 600, metres: 1000, steps: []), remainingMetres: 500)
 
     #expect(eta == EpochMillis(300_000))
+  }
+
+  @Test func theNextStepIsTheFirstManoeuvreStillAhead() {
+    let steps = Travel.steps([("", 0), ("Start on Via della Rotonda", 120), ("Turn left onto Via del Corso", 600), ("Arrive", 280)], total: 1000)
+    let travel = Travel(seconds: 700, metres: 1000, steps: steps)
+
+    #expect(steps.map(\.metresToGo) == [1000, 880, 280])
+    #expect(travel.nextStep(remainingMetres: 1000) == "Turn left onto Via del Corso")
+    #expect(travel.nextStep(remainingMetres: 500) == "Arrive")
+    #expect(travel.nextStep(remainingMetres: 100) == nil)
   }
 
   @Test func aDetourIsNeverShorterThanTheStraightLine() {

@@ -1,9 +1,25 @@
 import Foundation
 
+struct RouteStep: Hashable, Sendable {
+  let instruction: String
+  let metresToGo: Double
+}
+
 struct Travel: Hashable, Sendable {
   let seconds: Double
   let metres: Double
-  let nextStep: String
+  let steps: [RouteStep]
+
+  func nextStep(remainingMetres: Double) -> String? {
+    steps.first { $0.metresToGo < remainingMetres - RoutePolicy.stepPassedMetres }?.instruction
+  }
+
+  static func steps(_ instructions: [(instruction: String, metres: Double)], total: Double) -> [RouteStep] {
+    let coveredBefore = instructions.indices.map { index in instructions[..<index].map(\.metres).reduce(0, +) }
+    return zip(instructions, coveredBefore)
+      .filter { step, _ in !step.instruction.isEmpty }
+      .map { step, covered in RouteStep(instruction: step.instruction, metresToGo: total - covered) }
+  }
 }
 
 struct RouteDirections: Hashable, Sendable {
@@ -101,10 +117,11 @@ enum RouteMath {
 enum RoutePolicy {
   static let directionsEverySeconds = 180.0
   static let directionsAfterMetres = 150.0
-  static let snapshotEverySeconds = 30.0
+  static let snapshotEverySeconds = 10.0
   static let snapshotAfterMetres = 50.0
   static let changeMetres = 10.0
   static let changeSeconds = 20.0
+  static let stepPassedMetres = 15.0
   static let arrivedDismissSeconds = 120
 
   static func directionsDue(_ track: RouteTrack, at position: Coordinate, now: EpochMillis) -> Bool {
@@ -262,7 +279,7 @@ extension Reducer {
     let start = known.track.startMetres ?? RouteMath.startMetres(remaining: remaining, progress: route.progress)
     let progress = max(route.progress, RouteMath.progress(startMetres: start, remainingMetres: remaining))
     let eta = known.track.travel.map { RouteMath.eta(now: now, travel: $0, remainingMetres: remaining) } ?? route.eta
-    let nextStep = known.track.travel?.nextStep ?? route.nextStep
+    let nextStep = known.track.travel.map { $0.nextStep(remainingMetres: remaining) ?? "" } ?? route.nextStep
     let moved = route.with(remainingMetres: remaining, eta: eta, progress: progress, nextStep: nextStep)
 
     let wantsDirections = RoutePolicy.directionsDue(known.track, at: location.at, now: now)

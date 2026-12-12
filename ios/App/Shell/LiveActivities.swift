@@ -78,7 +78,7 @@ final class LiveActivityService {
 @MainActor
 final class RouteService {
   var deliver: (AppAction) -> Void = { _ in }
-  private static let snapshotSize = CGSize(width: 360, height: 160)
+  private static let snapshotSize = CGSize(width: 360, height: 80)
   private static let pathLimit = 160
 
   func directions(_ request: DirectionsRequest) {
@@ -118,8 +118,8 @@ final class RouteService {
   }
 
   private static func travel(_ route: MKRoute) -> Travel {
-    let nextStep = route.steps.map(\.instructions).first { !$0.isEmpty } ?? ""
-    return Travel(seconds: route.expectedTravelTime, metres: route.distance, nextStep: nextStep)
+    let steps = Travel.steps(route.steps.map { (instruction: $0.instructions, metres: $0.distance) }, total: route.distance)
+    return Travel(seconds: route.expectedTravelTime, metres: route.distance, steps: steps)
   }
 
   private static func path(_ line: MKPolyline) -> [Coordinate] {

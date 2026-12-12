@@ -1,8 +1,9 @@
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { Conversation, Ids, Patch, PhoneRpcs, Push } from "@sth-pocket/protocol"
+import { Activity, Conversation, Ids, LiveActivityPush, Patch, PhoneRpcs, Push } from "@sth-pocket/protocol"
 import { Array, Clock, Config, Context, Effect, Layer, Option, PubSub, Ref, Result, Schema, Stream } from "effect"
-import { HttpRouter, HttpServerResponse } from "effect/http"
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { Activities, Reports } from "./Activities.ts"
 import { photoPng } from "./Photo.ts"
 import { Rome } from "./Rome.ts"
 import { answerFor, approvalOutcome, type Step } from "./Script.ts"
@@ -364,6 +365,7 @@ class Pocket extends Context.Service<Pocket, {
 const Handlers = PhoneRpcs.PhoneRpcs.toLayer(
   Effect.gen(function* () {
     const pocket = yield* Pocket
+    const activities = yield* Activities
 
     return {
       Subscribe: pocket.subscribe,
@@ -371,7 +373,11 @@ const Handlers = PhoneRpcs.PhoneRpcs.toLayer(
       SendReply: pocket.sendReply,
       RegisterDevice: pocket.register,
       ListConversations: () => pocket.conversations,
-      ListThreads: () => pocket.threads
+      ListThreads: () => pocket.threads,
+      SubscribeActivities: () => activities.subscribe,
+      RegisterActivityStartToken: activities.registerStartToken,
+      RegisterActivityUpdateToken: activities.registerUpdateToken,
+      ReportActivityEnded: activities.reportEnded
     }
   })
 )
@@ -385,6 +391,10 @@ const encodeReceived = Schema.encodeSync(
 )
 
 const encodePush = Schema.encodeSync(Push.PushPayload)
+
+const encodeActivityPush = Schema.encodeSync(LiveActivityPush.LiveActivityPayload)
+
+const encodeReports = Schema.encodeSync(Reports)
 
 const bundleId = "com.shanekeulen.pocket"
 
@@ -415,10 +425,30 @@ const pushFor = (message: Conversation.AgentMessage) => ({
 const AdminRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
     const pocket = yield* Pocket
+    const activities = yield* Activities
     const router = yield* HttpRouter.HttpRouter
 
     yield* router.add("GET", "/admin/received", Effect.map(pocket.received, (received) => HttpServerResponse.jsonUnsafe(encodeReceived(received))))
-    yield* router.add("POST", "/admin/reset", Effect.as(pocket.reset, HttpServerResponse.text("reset\n")))
+    yield* router.add("POST", "/admin/reset", Effect.as(Effect.andThen(pocket.reset, activities.reset), HttpServerResponse.text("reset\n")))
+    yield* router.add(
+      "POST",
+      "/admin/activity",
+      HttpServerRequest.schemaBodyJson(Activity.Change).pipe(
+        Effect.flatMap(activities.apply),
+        Effect.map((payload) => HttpServerResponse.jsonUnsafe({ ...encodeActivityPush(payload), "Simulator Target Bundle": bundleId })),
+        Effect.catch((error) => Effect.succeed(HttpServerResponse.text(`${error}\n`, { status: 400 })))
+      )
+    )
+    yield* router.add(
+      "POST",
+      "/admin/activity-push",
+      HttpServerRequest.schemaBodyJson(Activity.Change).pipe(
+        Effect.flatMap((change) => Effect.map(Clock.currentTimeMillis, (now) => LiveActivityPush.build({ change, at: Ids.EpochMillis.make(now) }))),
+        Effect.map((payload) => HttpServerResponse.jsonUnsafe({ ...encodeActivityPush(payload), "Simulator Target Bundle": bundleId })),
+        Effect.catch((error) => Effect.succeed(HttpServerResponse.text(`${error}\n`, { status: 400 })))
+      )
+    )
+    yield* router.add("GET", "/admin/activity-reports", Effect.map(activities.reports, (reports) => HttpServerResponse.jsonUnsafe(encodeReports(reports))))
     yield* router.add("POST", "/admin/agent-message", Effect.map(pocket.newAgentMessage, (created) => HttpServerResponse.jsonUnsafe(pushFor(created))))
     yield* router.add(
       "GET",
@@ -451,7 +481,7 @@ const RpcRoute = RpcServer.layerHttp({ group: PhoneRpcs.PhoneRpcs, path: "/rpc",
 
 const App = HttpRouter.serve(Layer.mergeAll(RpcRoute, AdminRoutes), { disableLogger: true }).pipe(
   Layer.provide(Handlers),
-  Layer.provide([Pocket.layer, RpcSerialization.layerJson]),
+  Layer.provide([Pocket.layer, Activities.layer, RpcSerialization.layerJson]),
   Layer.provide(ServerLive)
 )
 

@@ -155,8 +155,8 @@ struct RouteLockScreen: View {
   let route: RouteCard
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      MapImage(ref: route.snapshot, height: 96)
+    VStack(alignment: .leading, spacing: 7) {
+      MapImage(ref: route.snapshot, height: 70)
       HStack(alignment: .center, spacing: 10) {
         Badge(card: .route(route))
         VStack(alignment: .leading, spacing: 2) {
@@ -191,7 +191,7 @@ struct RouteLockScreen: View {
       }
       Bar(fraction: route.progress, tint: route.arrived ? Palette.done : Palette.route)
     }
-    .padding(14)
+    .padding(12)
   }
 
   private var subtitle: Text {
@@ -266,17 +266,17 @@ struct CountdownLockScreen: View {
         Text(countdown.title)
           .font(.headline)
           .foregroundStyle(.white)
-          .lineLimit(1)
+          .lineLimit(2)
         (Text("At ") + Text(countdown.target, style: .time))
           .font(.subheadline)
           .foregroundStyle(Palette.secondary)
       }
       Spacer(minLength: 4)
       EtaTimer(eta: countdown.target)
-        .font(.system(size: 30, weight: .bold, design: .rounded))
+        .font(.system(size: 26, weight: .bold, design: .rounded))
         .foregroundStyle(Palette.countdown)
         .multilineTextAlignment(.trailing)
-        .frame(maxWidth: 120, alignment: .trailing)
+        .frame(maxWidth: 96, alignment: .trailing)
     }
     .padding(14)
   }
@@ -386,7 +386,7 @@ struct IslandBottom: View {
     switch card {
     case let .route(route):
       VStack(alignment: .leading, spacing: 8) {
-        MapImage(ref: route.snapshot, height: 84)
+        MapImage(ref: route.snapshot, height: 92)
         HStack {
           Text(route.arrived ? "Arrived" : route.nextStep)
             .font(.subheadline.weight(.medium))

@@ -34,7 +34,7 @@ case "$verb" in
   sync) sync ;;
   build) sync; detached build build ;;
   unit) sync; detached unit unit ;;
-  ui) sync; detached "ui-$1" ui "$@" ;;
+  ui) sync; detached "ui-${1##*/}" ui "$@" ;;
   e2e) sync; detached e2e e2e "$1" ;;
   device) sync; detached device device ;;
   server)
