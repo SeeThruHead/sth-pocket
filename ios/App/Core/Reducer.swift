@@ -16,11 +16,15 @@ enum Reducer {
       return (connected, effects + [.startLocation, .watchActivities])
     case let .foregrounded(outbox):
       return foregrounded(state, outbox)
+    case let .becameActive(now):
+      return reconcile(state, at: now)
     case let .connectionSet(connection):
       return connectionSet(state, connection)
-    case let .socketOpened(generation):
+    case let .socketOpened(generation, now):
       guard generation == state.generation else { return (state, []) }
-      return opened(state)
+      let (live, opening) = opened(state)
+      let (reconciled, reconciling) = reconcile(live, at: now)
+      return (reconciled, opening + reconciling)
     case let .socketClosed(generation, _):
       guard generation == state.generation else { return (state, []) }
       return closed(state)
@@ -72,6 +76,8 @@ enum Reducer {
       return register(with(state) { $0.pushToken = token })
     case let .activityAppeared(id, title, content):
       return activityAppeared(state, id, title: title, content)
+    case let .activityStartFailed(id):
+      return activityStartFailed(state, id)
     case let .activityPushed(id, content):
       return activityPushed(state, id, content)
     case let .activityLifecycle(id, lifecycle, stamp):
@@ -90,9 +96,13 @@ enum Reducer {
   }
 
   static func reduce(_ state: AppState, _ actions: [AppAction]) -> Step {
-    actions.reduce((state, [AppEffect]())) { step, action in
-      let (next, effects) = reduce(step.0, action)
-      return (next, step.1 + effects)
+    each(state, actions, reduce)
+  }
+
+  static func each<Item>(_ state: AppState, _ items: [Item], _ step: (AppState, Item) -> Step) -> Step {
+    items.reduce((state, [AppEffect]())) { done, item in
+      let (next, effects) = step(done.0, item)
+      return (next, done.1 + effects)
     }
   }
 
@@ -172,10 +182,7 @@ enum Reducer {
     case .subscriptionEnded:
       return (state, [.closeSocket])
     case let .activityChanged(changes):
-      return changes.reduce((state, [AppEffect]())) { step, change in
-        let (next, effects) = activityChanged(step.0, change)
-        return (next, step.1 + effects)
-      }
+      return each(state, changes, activityChanged)
     case let .activitySettled(key, settlement):
       return activitySettled(state, key, settlement)
     case .activitiesEnded:

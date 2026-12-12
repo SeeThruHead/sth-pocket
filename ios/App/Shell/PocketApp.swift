@@ -17,7 +17,7 @@ struct PocketApp: App {
     }
     .onChange(of: phase) { _, now in
       guard now == .active else { return }
-      delegate.store.foregrounded()
+      delegate.store.becameActive()
     }
   }
 }

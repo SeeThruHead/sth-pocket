@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import Observation
 import UIKit
+@preconcurrency import UserNotifications
 import os
 
 let appLog = Logger(subsystem: "com.shanekeulen.pocket", category: "app")
@@ -50,6 +51,11 @@ final class Store {
     send(.foregrounded(outbox: outbox.all()))
   }
 
+  func becameActive() {
+    send(.foregrounded(outbox: outbox.all()))
+    send(.becameActive(at: .of(Date())))
+  }
+
   private func run(_ effect: AppEffect) {
     switch effect {
     case let .connect(connection, generation):
@@ -85,6 +91,10 @@ final class Store {
       liveActivities.update(id, content, staleAt: staleAt)
     case let .endActivity(id, content, dismissal):
       liveActivities.end(id, content, dismissal)
+    case let .notifyLocally(notice):
+      LocalNotices.post(notice)
+    case let .withdrawLocalNotice(id):
+      UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     case let .trackRoute(on):
       location.trackRoute(on)
     case let .findDirections(request):
@@ -109,7 +119,7 @@ final class Store {
     switch event {
     case .opened:
       appLog.info("socket open, generation \(generation)")
-      send(.socketOpened(generation: generation))
+      send(.socketOpened(generation: generation, at: .of(Date())))
     case let .rpc(rpc):
       send(.rpc(generation: generation, rpc))
     case let .closed(reason):
@@ -177,6 +187,17 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     case .authorizedWhenInUse, .authorizedAlways: .allowed
     case .denied, .restricted: .denied
     default: .unknown
+    }
+  }
+}
+
+enum LocalNotices {
+  static func post(_ notice: LocalNotice) {
+    let content = UNMutableNotificationContent()
+    content.body = notice.body
+    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil)) { error in
+      guard let error else { return }
+      appLog.notice("could not post \(notice.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
   }
 }

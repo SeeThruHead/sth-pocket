@@ -44,7 +44,7 @@ enum Samples {
 
   static func live(_ state: AppState = Samples.state(), log: ConversationLog? = Samples.log()) -> AppState {
     let (launched, _) = Reducer.reduce(state, .launched(outbox: [], log: log))
-    return Reducer.reduce(launched, .socketOpened(generation: launched.generation)).0
+    return Reducer.reduce(launched, .socketOpened(generation: launched.generation, at: EpochMillis(0))).0
   }
 }
 

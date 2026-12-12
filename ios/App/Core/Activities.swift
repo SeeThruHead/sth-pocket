@@ -52,6 +52,36 @@ struct LiveActivity: Hashable, Sendable {
     guard case let .route(route) = state else { return nil }
     return route
   }
+
+  func isStale(at now: EpochMillis) -> Bool {
+    staleAt.map { $0.rawValue <= now.rawValue } ?? false
+  }
+}
+
+enum LocalActivity: Hashable, Sendable {
+  case starting
+  case running
+  case waiting
+}
+
+struct ServerEnd: Hashable, Sendable {
+  let state: ActivityState
+  let dismissal: ActivityDismissal
+}
+
+struct LocalNotice: Hashable, Sendable {
+  let id: String
+  let body: String
+}
+
+enum WaitingNotice {
+  static func id(_ activity: ActivityId) -> String {
+    "activity-waiting-\(activity.rawValue)"
+  }
+
+  static func of(_ activity: LiveActivity) -> LocalNotice {
+    LocalNotice(id: id(activity.id), body: "\(activity.title) is waiting, open Pocket to show it")
+  }
 }
 
 enum ActivityLifecycle: Hashable, Sendable {
@@ -173,22 +203,49 @@ extension Reducer {
     case let .start(id, title, content, staleAt):
       guard state.activities[id] == nil else { return activityChanged(state, .update(id, state: content, staleAt: staleAt)) }
       let activity = LiveActivity(id: id, title: title, state: content, staleAt: staleAt)
-      let started = with(state) { $0.activities[id] = activity }
+      let known = with(state) { $0.activities[id] = activity; $0.endedOnServer[id] = nil }
+      let (started, starting) = startLocally(known, activity)
       let (tracked, tracking) = followRoute(started, id)
-      return (tracked, [.startActivity(.of(id, title: title), content, staleAt: staleAt)] + tracking)
+      return (tracked, starting + tracking)
     case let .update(id, content, staleAt):
       guard let known = state.activities[id] else { return (state, []) }
       let updated = with(state) { $0.activities[id] = replacing(known, content, staleAt: staleAt) }
       return (updated, [.updateActivity(id, content, staleAt: staleAt)])
     case let .end(id, content, dismissal):
-      guard state.activities[id] != nil else { return (state, []) }
-      return (with(state) { $0.activities[id] = nil }, [.endActivity(id, content, dismissal)])
+      let ended = with(state) { $0.activities[id] = nil; $0.endedOnServer[id] = ServerEnd(state: content, dismissal: dismissal) }
+      return endLocally(ended, id)
     }
   }
 
+  static func reconcile(_ state: AppState, at now: EpochMillis) -> Step {
+    let waiting = state.activities.values
+      .filter { state.isWaitingToStart($0, at: now) }
+      .sorted { $0.id.rawValue < $1.id.rawValue }
+    let (started, starting) = each(state, waiting, startLocally)
+    let endedHere = started.endedOnServer.keys
+      .filter { started.localActivities[$0] == .running }
+      .sorted { $0.rawValue < $1.rawValue }
+    let (ended, ending) = each(started, endedHere, endLocally)
+    return (ended, starting + ending)
+  }
+
   static func activityAppeared(_ state: AppState, _ id: ActivityId, title: String, _ content: ActivityState) -> Step {
-    guard state.activities[id] == nil else { return (state, []) }
-    return followRoute(with(state) { $0.activities[id] = LiveActivity(id: id, title: title, state: content) }, id)
+    let running = with(state) { $0.localActivities[id] = .running }
+    let withdrawal: [AppEffect] = state.waitNoticed.contains(id) ? [.withdrawLocalNotice(WaitingNotice.id(id))] : []
+    guard state.endedOnServer[id] == nil else {
+      let (ended, ending) = endLocally(running, id)
+      return (ended, withdrawal + ending)
+    }
+    guard state.activities[id] == nil else { return (running, withdrawal) }
+    let (followed, following) = followRoute(with(running) { $0.activities[id] = LiveActivity(id: id, title: title, state: content) }, id)
+    return (followed, withdrawal + following)
+  }
+
+  static func activityStartFailed(_ state: AppState, _ id: ActivityId) -> Step {
+    guard state.localActivities[id] == .starting else { return (state, []) }
+    let waiting = with(state) { $0.localActivities[id] = .waiting }
+    guard let activity = state.activities[id], !state.waitNoticed.contains(id) else { return (waiting, []) }
+    return (with(waiting) { $0.waitNoticed.insert(id) }, [.notifyLocally(WaitingNotice.of(activity))])
   }
 
   static func activityPushed(_ state: AppState, _ id: ActivityId, _ content: ActivityState) -> Step {
@@ -197,14 +254,14 @@ extension Reducer {
   }
 
   static func activityLifecycle(_ state: AppState, _ id: ActivityId, _ lifecycle: ActivityLifecycle, _ stamp: Stamp) -> Step {
-    guard let known = state.activities[id] else { return (state, []) }
-    let gone = with(state) { $0.activities[id] = nil }
+    let gone = with(state) { $0.activities[id] = nil; $0.localActivities[id] = nil }
     switch lifecycle {
     case .active, .stale:
       return (state, [])
     case .ended:
       return (gone, [])
     case .dismissed:
+      guard let known = state.activities[id] else { return (gone, []) }
       return enqueue(gone, .activityEnded(ActivityEndedLocally(idempotencyKey: stamp.key, activityId: id, reason: .dismissed, state: known.state, endedAt: stamp.at)))
     }
   }
@@ -222,13 +279,10 @@ extension Reducer {
   }
 
   static func routesTracked(_ state: AppState, _ location: Location, _ stamp: Stamp) -> Step {
-    state.activities.values
+    let routes = state.activities.values
       .filter { $0.route != nil }
       .sorted { $0.id.rawValue < $1.id.rawValue }
-      .reduce((state, [AppEffect]())) { step, activity in
-        let (next, effects) = routeTracked(step.0, activity.id, location, stamp)
-        return (next, step.1 + effects)
-      }
+    return each(state, routes) { next, activity in routeTracked(next, activity.id, location, stamp) }
   }
 
   static func directionsFound(_ state: AppState, _ id: ActivityId, _ directions: RouteDirections, _ stamp: Stamp) -> Step {
@@ -275,6 +329,18 @@ extension Reducer {
     }
   }
 
+  private static func startLocally(_ state: AppState, _ activity: LiveActivity) -> Step {
+    guard state.localActivities[activity.id] != .running else { return (state, []) }
+    let starting = with(state) { $0.localActivities[activity.id] = .starting }
+    return (starting, [.startActivity(.of(activity.id, title: activity.title), activity.state, staleAt: activity.staleAt)])
+  }
+
+  private static func endLocally(_ state: AppState, _ id: ActivityId) -> Step {
+    let gone = with(state) { $0.localActivities[id] = nil }
+    guard let end = state.endedOnServer[id], state.localActivities[id]?.isOnScreen == true else { return (gone, []) }
+    return (gone, [.endActivity(id, end.state, end.dismissal)])
+  }
+
   private static func followRoute(_ state: AppState, _ id: ActivityId) -> Step {
     guard let location = state.location else { return (state, []) }
     return routeTracked(state, id, location, nil)
@@ -313,7 +379,7 @@ extension Reducer {
   private static func arrived(_ state: AppState, _ known: LiveActivity, _ route: RouteActivityState, _ stamp: Stamp?) -> Step {
     guard let stamp else { return (state, []) }
     let final = ActivityState.route(route.arrived(at: stamp.at))
-    let gone = with(state) { $0.activities[known.id] = nil }
+    let gone = with(state) { $0.activities[known.id] = nil; $0.localActivities[known.id] = nil }
     let report = OutboxItem.activityEnded(ActivityEndedLocally(idempotencyKey: stamp.key, activityId: known.id, reason: .arrived, state: final, endedAt: stamp.at))
     let (reported, sending) = enqueue(gone, report)
     return (reported, [.endActivity(known.id, final, .after(seconds: RoutePolicy.arrivedDismissSeconds))] + sending)
@@ -323,6 +389,19 @@ extension Reducer {
 extension AppState {
   var isTrackingRoute: Bool {
     activities.values.contains { $0.route != nil }
+  }
+
+  func isWaitingToStart(_ activity: LiveActivity, at now: EpochMillis) -> Bool {
+    localActivities[activity.id]?.isOnScreen != true && !activity.isStale(at: now)
+  }
+}
+
+extension LocalActivity {
+  var isOnScreen: Bool {
+    switch self {
+    case .starting, .running: true
+    case .waiting: false
+    }
   }
 }
 

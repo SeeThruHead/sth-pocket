@@ -63,6 +63,9 @@ struct AppState: Hashable, Sendable {
   var pushToken: String?
   var registeredToken: String?
   var activities: [ActivityId: LiveActivity] = [:]
+  var localActivities: [ActivityId: LocalActivity] = [:]
+  var endedOnServer: [ActivityId: ServerEnd] = [:]
+  var waitNoticed: Set<ActivityId> = []
   var activityStartToken: String?
   var problem: String?
 
@@ -76,8 +79,9 @@ struct AppState: Hashable, Sendable {
 enum AppAction: Hashable, Sendable {
   case launched(outbox: [OutboxItem], log: ConversationLog?)
   case foregrounded(outbox: [OutboxItem])
+  case becameActive(at: EpochMillis)
   case connectionSet(Connection)
-  case socketOpened(generation: Int)
+  case socketOpened(generation: Int, at: EpochMillis)
   case socketClosed(generation: Int, reason: String)
   case rpc(generation: Int, RpcEvent)
   case reconnectDue
@@ -99,6 +103,7 @@ enum AppAction: Hashable, Sendable {
   case locationToggled(Bool)
   case pushTokenArrived(String)
   case activityAppeared(ActivityId, title: String, ActivityState)
+  case activityStartFailed(ActivityId)
   case activityPushed(ActivityId, ActivityState)
   case activityLifecycle(ActivityId, ActivityLifecycle, Stamp)
   case activityStartTokenArrived(String, Stamp)
@@ -124,6 +129,8 @@ enum AppEffect: Hashable, Sendable {
   case startActivity(PocketActivityAttributes, ActivityState, staleAt: EpochMillis?)
   case updateActivity(ActivityId, ActivityState, staleAt: EpochMillis?)
   case endActivity(ActivityId, ActivityState, ActivityDismissal)
+  case notifyLocally(LocalNotice)
+  case withdrawLocalNotice(String)
   case trackRoute(Bool)
   case findDirections(DirectionsRequest)
   case renderSnapshot(SnapshotRequest)

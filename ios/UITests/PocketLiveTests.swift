@@ -33,6 +33,21 @@ final class PocketLiveTests: XCTestCase {
     _ = change(["id": "deploy-42", "end": ["state": deploy(fraction: 1, step: "Live on STHBAZZ", status: "done", etaMinutes: nil), "dismiss": "immediate"]])
     unlock(app)
 
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+    _ = change(["id": "deploy-43", "start": ["title": "Deploy sth-encode 2.4", "state": deploy(fraction: 0.2, step: "Started while away", status: "running", etaMinutes: 8)]])
+    let waitingNotice = springboard.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "is waiting, open Pocket")).firstMatch
+    XCTAssertTrue(waitingNotice.waitForExistence(timeout: 10), "no waiting notice for a start sent while the app was in the background")
+    shot("live-waiting-notice")
+    sleep(5)
+    app.activate()
+    sleep(4)
+    lockAndWake()
+    XCTAssertTrue(springboard.staticTexts["Started while away"].waitForExistence(timeout: 8), "the start sent while the app was in the background never reached the lock screen")
+    shot("live-lock-started-after-background")
+    _ = change(["id": "deploy-43", "end": ["state": deploy(fraction: 1, step: "Started while away", status: "done", etaMinutes: nil), "dismiss": "immediate"]])
+    unlock(app)
+
     _ = change(["id": "train-florence", "start": ["title": "Frecciarossa 9531 to Firenze Santa Maria Novella", "state": ["_tag": "countdown", "title": "Frecciarossa 9531 to Firenze Santa Maria Novella", "target": millis(inMinutes: 42)]]])
     sleep(3)
     lockAndWake()

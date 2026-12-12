@@ -19,7 +19,7 @@ struct ReducerTests {
 
   @Test func openingWithoutAConversationListsThem() {
     let (launched, _) = Reducer.reduce(Samples.state(), .launched(outbox: [], log: nil))
-    let (state, effects) = Reducer.reduce(launched, .socketOpened(generation: 1))
+    let (state, effects) = Reducer.reduce(launched, .socketOpened(generation: 1, at: EpochMillis(0)))
 
     #expect(state.link == .live)
     #expect(effects == [.send(.listConversations), Samples.subscribeActivities])
@@ -35,7 +35,7 @@ struct ReducerTests {
 
   @Test func reopeningSubscribesFromTheKnownRevision() {
     let (launched, _) = Reducer.reduce(Samples.state(), .launched(outbox: [], log: Samples.log()))
-    let (_, effects) = Reducer.reduce(launched, .socketOpened(generation: 1))
+    let (_, effects) = Reducer.reduce(launched, .socketOpened(generation: 1, at: EpochMillis(0)))
 
     #expect(effects == [.send(.subscribe(SubscribeRequest(conversationId: Samples.conversationId, sinceRevision: Revision(1)))), Samples.subscribeActivities])
   }
@@ -119,7 +119,7 @@ struct OutboxTests {
       .draftChanged("two"), .sendTapped(Samples.stamp(2)),
       .launched(outbox: [], log: Samples.log())
     ])
-    let (live, opened) = Reducer.reduce(queued, .socketOpened(generation: queued.generation))
+    let (live, opened) = Reducer.reduce(queued, .socketOpened(generation: queued.generation, at: EpochMillis(0)))
     let (_, foregrounded) = Reducer.reduce(live, .foregrounded(outbox: live.outbox))
     let sends = opened.filter { if case .send(.sendTurn) = $0 { true } else { false } }
 
@@ -151,7 +151,7 @@ struct OutboxTests {
     let (failed, effects) = Reducer.reduce(sent, .rpc(generation: 1, .turnSettled(Samples.stamp(1).key, .failed("Die"))))
     let (closed, _) = Reducer.reduce(failed, .socketClosed(generation: 1, reason: "x"))
     let (reconnecting, _) = Reducer.reduce(closed, .reconnectDue)
-    let (_, resent) = Reducer.reduce(reconnecting, .socketOpened(generation: reconnecting.generation))
+    let (_, resent) = Reducer.reduce(reconnecting, .socketOpened(generation: reconnecting.generation, at: EpochMillis(0)))
 
     #expect(failed.outbox.count == 1)
     #expect(effects.isEmpty)

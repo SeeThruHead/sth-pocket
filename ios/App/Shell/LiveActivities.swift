@@ -22,7 +22,11 @@ final class LiveActivityService {
     let content = ActivityContent(state: state, staleDate: staleAt?.date)
     let started = (try? PocketActivity.request(attributes: attributes, content: content, pushType: .token))
       ?? (try? PocketActivity.request(attributes: attributes, content: content, pushType: nil))
-    guard let started else { return appLog.notice("could not start activity \(attributes.id.rawValue, privacy: .public)") }
+    guard let started else {
+      appLog.notice("could not start activity \(attributes.id.rawValue, privacy: .public)")
+      return deliver(.activityStartFailed(attributes.id))
+    }
+    appLog.info("started activity \(attributes.id.rawValue, privacy: .public)")
     follow(started)
   }
 

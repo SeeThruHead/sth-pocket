@@ -49,7 +49,7 @@ struct ActivityReducerTests {
 
     #expect(updated == live)
     #expect(updating.isEmpty)
-    #expect(ended == live)
+    #expect(ended.activities.isEmpty)
     #expect(ending.isEmpty)
   }
 
@@ -165,6 +165,131 @@ struct ActivityReducerTests {
     #expect(state.outbox.isEmpty)
     #expect(state.problem == nil)
     #expect(effects == [.deleteOutbox(Samples.stamp(10).key)])
+  }
+}
+
+@Suite("Live Activity reconcile")
+struct ActivityReconcileTests {
+  private let deployStart = AppEffect.startActivity(.of(Samples.deployId, title: "Deploy sth-encode"), Samples.deploy(0.1), staleAt: nil)
+
+  private func startedInBackground(_ staleAt: EpochMillis? = nil) -> Step {
+    let change = ServerActivityChange.start(Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.1), staleAt: staleAt)
+    let (asked, _) = Reducer.reduce(Samples.live(), .rpc(generation: 1, .activityChanged([change])))
+    return Reducer.reduce(asked, .activityStartFailed(Samples.deployId))
+  }
+
+  private func appeared(_ state: AppState) -> AppState {
+    Reducer.reduce(state, .activityAppeared(Samples.deployId, title: "Deploy sth-encode", Samples.deploy(0.1))).0
+  }
+
+  private func reconnected(_ state: AppState, at now: Int) -> Step {
+    let (closed, _) = Reducer.reduce(state, .socketClosed(generation: state.generation, reason: "gone"))
+    let (connecting, _) = Reducer.reduce(closed, .reconnectDue)
+    return Reducer.reduce(connecting, .socketOpened(generation: connecting.generation, at: EpochMillis(now)))
+  }
+
+  @Test func aStartThatFailsInTheBackgroundWaitsAndSaysSoOnce() {
+    let (waiting, effects) = startedInBackground()
+    let (again, repeated) = Reducer.reduce(with(waiting) { $0.localActivities[Samples.deployId] = .starting }, .activityStartFailed(Samples.deployId))
+
+    #expect(waiting.activities[Samples.deployId] != nil)
+    #expect(waiting.localActivities[Samples.deployId] == .waiting)
+    #expect(effects == [.notifyLocally(LocalNotice(id: "activity-waiting-deploy-42", body: "Deploy sth-encode is waiting, open Pocket to show it"))])
+    #expect(again.localActivities[Samples.deployId] == .waiting)
+    #expect(repeated.isEmpty)
+  }
+
+  @Test func becomingActiveStartsAWaitingActivityOnce() {
+    let (waiting, _) = startedInBackground()
+    let (starting, effects) = Reducer.reduce(waiting, .becameActive(at: EpochMillis(1000)))
+    let (_, again) = Reducer.reduce(starting, .becameActive(at: EpochMillis(2000)))
+    let (_, afterShown) = Reducer.reduce(appeared(starting), .becameActive(at: EpochMillis(3000)))
+
+    #expect(effects == [deployStart])
+    #expect(starting.localActivities[Samples.deployId] == .starting)
+    #expect(again.isEmpty)
+    #expect(afterShown.isEmpty)
+  }
+
+  @Test func showingTheWaitingActivityWithdrawsItsNotice() {
+    let (waiting, _) = startedInBackground()
+    let (starting, _) = Reducer.reduce(waiting, .becameActive(at: EpochMillis(1000)))
+    let (shown, effects) = Reducer.reduce(starting, .activityAppeared(Samples.deployId, title: "Deploy sth-encode", Samples.deploy(0.1)))
+
+    #expect(shown.localActivities[Samples.deployId] == .running)
+    #expect(effects == [.withdrawLocalNotice("activity-waiting-deploy-42")])
+  }
+
+  @Test func aReconnectStartsAWaitingActivityButNeverAShownOne() {
+    let (waiting, _) = startedInBackground()
+    let (_, whileWaiting) = reconnected(waiting, at: 1000)
+    let (shown, _) = Reducer.reduce(appeared(waiting), .rpc(generation: waiting.generation, .activityChanged([.start(Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.1), staleAt: nil)])))
+    let (_, afterShown) = reconnected(shown, at: 2000)
+
+    #expect(whileWaiting.filter(\.isStart) == [deployStart])
+    #expect(afterShown.filter(\.isStart).isEmpty)
+  }
+
+  @Test func theServerReplayAfterAReconnectDoesNotStartItAgain() {
+    let (waiting, _) = startedInBackground()
+    let (reconnecting, starting) = reconnected(waiting, at: 1000)
+    let replay = ServerActivityChange.start(Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.1), staleAt: nil)
+    let (_, replayed) = Reducer.reduce(reconnecting, .rpc(generation: reconnecting.generation, .activityChanged([replay])))
+
+    #expect(starting.filter(\.isStart) == [deployStart])
+    #expect(replayed.filter(\.isStart).isEmpty)
+  }
+
+  @Test func anEndFromTheServerEndsTheShownActivity() {
+    let (waiting, _) = startedInBackground()
+    let shown = appeared(waiting)
+    let end = ServerActivityChange.end(Samples.deployId, state: Samples.deploy(1, status: .done), dismissal: .immediate)
+    let (ended, effects) = Reducer.reduce(shown, .rpc(generation: shown.generation, .activityChanged([end])))
+    let (_, afterwards) = Reducer.reduce(ended, .becameActive(at: EpochMillis(5000)))
+
+    #expect(effects == [.endActivity(Samples.deployId, Samples.deploy(1, status: .done), .immediate)])
+    #expect(ended.activities.isEmpty)
+    #expect(ended.localActivities.isEmpty)
+    #expect(afterwards.isEmpty)
+  }
+
+  @Test func anEndWhileWaitingStopsItStartingLater() {
+    let (waiting, _) = startedInBackground()
+    let end = ServerActivityChange.end(Samples.deployId, state: Samples.deploy(1, status: .done), dismissal: .immediate)
+    let (ended, effects) = Reducer.reduce(waiting, .rpc(generation: waiting.generation, .activityChanged([end])))
+    let (_, active) = Reducer.reduce(ended, .becameActive(at: EpochMillis(5000)))
+
+    #expect(effects.isEmpty)
+    #expect(active.isEmpty)
+  }
+
+  @Test func anActivityTheServerEndedIsEndedWhenItShowsUpLocally() {
+    let end = ServerActivityChange.end(Samples.deployId, state: Samples.deploy(1, status: .done), dismissal: .byDefault)
+    let (ended, _) = Reducer.reduce(Samples.live(), .rpc(generation: 1, .activityChanged([end])))
+    let (state, effects) = Reducer.reduce(ended, .activityAppeared(Samples.deployId, title: "Deploy sth-encode", Samples.deploy(0.9)))
+
+    #expect(effects == [.endActivity(Samples.deployId, Samples.deploy(1, status: .done), .byDefault)])
+    #expect(state.activities.isEmpty)
+    #expect(state.localActivities.isEmpty)
+  }
+
+  @Test func aStaleActivityIsNotStarted() {
+    let (waiting, _) = startedInBackground(EpochMillis(1000))
+    let (_, beforeStale) = Reducer.reduce(waiting, .becameActive(at: EpochMillis(999)))
+    let (stillWaiting, afterStale) = Reducer.reduce(waiting, .becameActive(at: EpochMillis(1000)))
+    let (_, reconnecting) = reconnected(waiting, at: 5000)
+
+    #expect(beforeStale.filter(\.isStart).count == 1)
+    #expect(afterStale.isEmpty)
+    #expect(stillWaiting.localActivities[Samples.deployId] == .waiting)
+    #expect(reconnecting.filter(\.isStart).isEmpty)
+  }
+}
+
+private extension AppEffect {
+  var isStart: Bool {
+    guard case .startActivity = self else { return false }
+    return true
   }
 }
 
