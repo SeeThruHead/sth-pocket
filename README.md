@@ -32,8 +32,10 @@ Screenshots land in `~/tmp/investigations/sth-pocket/shots/e2e-*.png`.
 ## CI
 
 `.gitea/workflows/ci.yml` runs on every push. `check` runs on the `sthdev` runner: typecheck, lint, test and
-the generated-Swift drift check. `ios` runs the unit tests and the end-to-end test and needs a runner
-labelled `macos`, which does not exist yet. It needs a Gitea act_runner on the Mac mini registered with the
+the generated-Swift drift check. `.gitea/workflows/ios.yml` is a separate workflow (pushes to main and manual
+runs) so that it never holds up `check`: it runs the unit tests and the end-to-end test and needs a runner
+labelled `macos`, which does not exist yet. Until one does, its run waits in the queue (a newer push replaces
+the waiting one) and the `check` run is green on its own. The runner needs a Gitea act_runner on the Mac mini registered with the
 label `macos` in host mode (not docker), Xcode 26 with an iOS simulator runtime, `xcodegen` and `bun` on the
 PATH (`/opt/homebrew/bin`), and about 15 GB free for derived data. On that runner the scripts run locally
 through `scripts/mac-local.sh` instead of reaching the Mac over sth-seat.
