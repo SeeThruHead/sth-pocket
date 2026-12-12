@@ -1,0 +1,18 @@
+[Unit]
+Description=sth-pocket server: Effect RPC for the phone and agents, SQLite log and outbox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=@REPO@/apps/server
+ExecStart=%h/.proto/shims/bun run src/main.ts
+Environment=PATH=%h/.proto/shims:%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=POCKET_PORT=8795
+Environment=POCKET_DB=%h/.local/share/sth-pocket/server/pocket.sqlite
+Environment=POCKET_PUSHER=simulator
+Environment=POCKET_SIMULATOR_DEVICE=pocket-e2e
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
