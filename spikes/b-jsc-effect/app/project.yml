@@ -1,0 +1,121 @@
+name: PocketB
+options:
+  bundleIdPrefix: com.shanekeulen.pocket
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  PocketB:
+    type: application
+    platform: iOS
+    sources:
+      - path: PocketB
+      - path: Shared
+    dependencies:
+      - target: PocketBService
+      - target: PocketBContent
+      - sdk: JavaScriptCore.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.bjsceffect
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket B
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+    info:
+      path: PocketB/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.shanekeulen.pocket.bjsceffect.debug
+            CFBundleURLSchemes: [pocketb]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIBackgroundModes: [remote-notification]
+  PocketBService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+      - path: Shared/Wire.swift
+      - path: Shared/Memory.swift
+      - path: Shared/ServerClient.swift
+      - path: Shared/PocketRuntime.swift
+    dependencies:
+      - sdk: JavaScriptCore.framework
+      - sdk: UserNotifications.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.bjsceffect.service
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket B Service
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+  PocketBContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationContent
+      - path: Shared
+    dependencies:
+      - sdk: JavaScriptCore.framework
+      - sdk: UserNotificationsUI.framework
+      - sdk: UserNotifications.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.bjsceffect.content
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket B View
+    info:
+      path: NotificationContent/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
+          NSExtensionAttributes:
+            UNNotificationExtensionCategory: [AGENT_VIEW]
+            UNNotificationExtensionInitialContentSizeRatio: 1.4
+            UNNotificationExtensionDefaultContentHidden: true
+            UNNotificationExtensionUserInteractionEnabled: true
+  PocketBUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: PocketB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.bjsceffect.uitests
+        TEST_TARGET_NAME: PocketB
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PocketB:
+    build:
+      targets:
+        PocketB: all
+    run:
+      config: Debug
+    test:
+      targets:
+        - PocketBUITests

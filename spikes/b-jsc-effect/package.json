@@ -1,0 +1,20 @@
+{
+  "name": "pocket-spike-b",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:bundles": "bun run bundle/build.ts",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "server": "bun run server/src/main.ts"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "@effect/platform-bun": "4.2.0",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.3",
+    "typescript": "5.9.3"
+  }
+}
