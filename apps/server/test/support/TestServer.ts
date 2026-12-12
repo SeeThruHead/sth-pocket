@@ -1,9 +1,10 @@
 import { BunServices } from "@effect/platform-bun"
 import { Conversation, Ids } from "@sth-pocket/protocol"
 import { Array, Context, Effect, Layer, Ref } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { PushSettings, ServerConfig } from "../../src/config/ServerConfig.ts"
 import { PocketServices } from "../../src/PocketServer.ts"
-import { AccountTarget, type PushJob, Pusher } from "../../src/push/Pusher.ts"
+import { AccountTarget, type LiveActivityJob, type PushJob, Pusher, SimulatorTarget } from "../../src/push/Pusher.ts"
 import { databaseLayer } from "../../src/store/Database.ts"
 
 export const mainAgent = Ids.AgentId.make("assistant")
@@ -24,23 +25,27 @@ export const testConfig = Layer.succeed(
 
 export class SentPushes extends Context.Service<SentPushes, {
   readonly all: Effect.Effect<ReadonlyArray<PushJob>>
+  readonly activities: Effect.Effect<ReadonlyArray<LiveActivityJob>>
 }>()("sth-pocket/server/test/SentPushes") {}
 
 export const recordingPusher = Layer.effectContext(Effect.gen(function*() {
   const sent = yield* Ref.make<ReadonlyArray<PushJob>>([])
+  const activities = yield* Ref.make<ReadonlyArray<LiveActivityJob>>([])
 
   return Context.make(
     Pusher,
     Pusher.of({
       targetsFor: () => [AccountTarget.make({})],
-      send: (job) => Ref.update(sent, Array.append(job)).pipe(Effect.as("delivered" as const))
+      send: (job) => Ref.update(sent, Array.append(job)).pipe(Effect.as("delivered" as const)),
+      activityTargets: () => [SimulatorTarget.make({})],
+      sendActivity: (job) => Ref.update(activities, Array.append(job)).pipe(Effect.as("delivered" as const))
     })
-  ).pipe(Context.add(SentPushes, SentPushes.of({ all: Ref.get(sent) })))
+  ).pipe(Context.add(SentPushes, SentPushes.of({ all: Ref.get(sent), activities: Ref.get(activities) })))
 }))
 
 export const servicesOn = (filename: string) =>
   PocketServices.pipe(
-    Layer.provideMerge(Layer.mergeAll(recordingPusher, testConfig)),
+    Layer.provideMerge(Layer.mergeAll(recordingPusher, testConfig, FetchHttpClient.layer)),
     Layer.provideMerge(databaseLayer(filename)),
     Layer.provideMerge(BunServices.layer)
   )

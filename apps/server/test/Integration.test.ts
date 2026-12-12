@@ -99,7 +99,8 @@ const fakeAgent = Effect.fn("fakeAgent")(function*(replies: Deferred.Deferred<Co
       Match.valueTags(delivery, {
         turn: ({ turn }) => answer(turn),
         reply: ({ reply }) => Deferred.succeed(replies, reply),
-        toolDecision: () => Effect.void
+        toolDecision: () => Effect.void,
+        activityEnded: () => Effect.void
       }).pipe(Effect.andThen(agent.Acknowledge({ agentId: mainAgent, deliveryId: delivery.deliveryId })))
     )
   )

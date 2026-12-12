@@ -4,13 +4,14 @@ import { SecureRandom } from "effect/crypto"
 import { ServerConfig } from "../config/ServerConfig.ts"
 import { Outbox } from "../outbox/Outbox.ts"
 import { Devices } from "../push/Devices.ts"
-import { Pusher } from "../push/Pusher.ts"
+import { PushJob, Pusher } from "../push/Pusher.ts"
+import { ReplyHooks, ReplyWebhookJob } from "../replies/ReplyHooks.ts"
 import * as Timeline from "../timeline/Timeline.ts"
 import { ConversationStore, type OwnedConversation } from "./ConversationStore.ts"
 import { pushContentOf, threadTitle, turnText } from "./Notification.ts"
 import * as StoredEvent from "./StoredEvent.ts"
 
-type Acceptance = Conversation.Acceptance
+
 
 const TurnResult = Schema.fromJsonString(Schema.Struct({ turnId: Ids.TurnId }))
 
@@ -55,6 +56,7 @@ export class Conversations extends Context.Service<Conversations, {
   openMessage(request: {
     readonly agentId: Ids.AgentId
     readonly message: typeof AgentRpcs.OutgoingMessage.Type
+    readonly replyTo?: Ids.Url
   }): Effect.Effect<typeof AgentRpcs.MessageOpened.Type, Conversation.ConversationNotFound | Conversation.UnknownAgent>
   readonly list: Effect.Effect<ReadonlyArray<Conversation.Conversation>>
   threads(conversationId: Ids.ConversationId): Effect.Effect<ReadonlyArray<Conversation.Thread>, Conversation.ConversationNotFound>
@@ -67,6 +69,7 @@ export class Conversations extends Context.Service<Conversations, {
       const outbox = yield* Outbox
       const devices = yield* Devices
       const pusher = yield* Pusher
+      const replyHooks = yield* ReplyHooks
       const config = yield* ServerConfig
       const random = yield* SecureRandom.SecureRandom
       const watchers = yield* Ref.make(HashMap.empty<Ids.ConversationId, number>())
@@ -75,28 +78,6 @@ export class Conversations extends Context.Service<Conversations, {
 
       const uuid = random.uuidV4()
 
-      const once = <A, E, R>(request: {
-        readonly key: Ids.IdempotencyKey
-        readonly kind: string
-        readonly result: Schema.Codec<A, string>
-        readonly command: Effect.Effect<A, E, R>
-      }) =>
-        store.transaction(Effect.gen(function*() {
-          const remembered = yield* store.rememberedResult(request.key)
-
-          if (Option.isSome(remembered)) {
-            const result = yield* Schema.decodeEffect(request.result)(remembered.value).pipe(Effect.orDie)
-
-            return { result, status: "duplicate" as Acceptance }
-          }
-
-          const result = yield* request.command
-          const encoded = yield* Schema.encodeEffect(request.result)(result).pipe(Effect.orDie)
-
-          yield* store.remember({ key: request.key, kind: request.kind, result: encoded })
-
-          return { result, status: "accepted" as Acceptance }
-        }))
 
       const existing = (conversationId: Ids.ConversationId) =>
         store.conversation(conversationId).pipe(
@@ -218,10 +199,20 @@ export class Conversations extends Context.Service<Conversations, {
         const registered = yield* devices.all
         const payload = Push.build(pushContentOf(message, options))
 
-        yield* outbox.enqueuePushes(pusher.targetsFor(registered).map((target) => ({ target, payload })))
+        yield* outbox.enqueueJobs(pusher.targetsFor(registered).map((target) => PushJob.make({ target, payload })))
       })
 
-      const isWatched = (conversationId: Ids.ConversationId) =>
+      const forwardToHook = Effect.fnUntraced(function*(request: {
+        readonly messageId: Ids.MessageId
+        readonly reply: Conversation.Reply
+      }) {
+        const hook = yield* replyHooks.urlFor(request.messageId)
+        const jobs = Option.toArray(Option.map(hook, (url) => ReplyWebhookJob.make({ url, reply: request.reply })))
+
+        yield* outbox.enqueueJobs(jobs)
+      })
+
+      const isWatched =(conversationId: Ids.ConversationId) =>
         Ref.get(watchers).pipe(Effect.map((watching) => Option.exists(HashMap.get(watching, conversationId), (count) => count > 0)))
 
       const watch = (conversationId: Ids.ConversationId, change: number) =>
@@ -259,7 +250,7 @@ export class Conversations extends Context.Service<Conversations, {
         }))
 
       const acceptTurn = Effect.fn("Conversations.acceptTurn")(function*(turn: Conversation.NewTurn) {
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: turn.idempotencyKey,
           kind: "turn",
           result: TurnResult,
@@ -289,7 +280,7 @@ export class Conversations extends Context.Service<Conversations, {
       })
 
       const acceptReply = Effect.fn("Conversations.acceptReply")(function*(reply: Conversation.Reply) {
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: reply.idempotencyKey,
           kind: "reply",
           result: NoResult,
@@ -302,6 +293,7 @@ export class Conversations extends Context.Service<Conversations, {
               agentId: message.agentId,
               delivery: Conversation.ReplyDelivery.make({ deliveryId, reply, ...threadOf(message) })
             })
+            yield* forwardToHook({ messageId: message.id, reply })
 
             return {}
           })
@@ -311,7 +303,7 @@ export class Conversations extends Context.Service<Conversations, {
       })
 
       const acceptDecision = Effect.fn("Conversations.acceptDecision")(function*(decision: Conversation.ToolDecision) {
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: decision.idempotencyKey,
           kind: "decision",
           result: NoResult,
@@ -338,7 +330,7 @@ export class Conversations extends Context.Service<Conversations, {
       })
 
       const acceptThread = Effect.fn("Conversations.acceptThread")(function*(request: Conversation.NewThread) {
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: request.idempotencyKey,
           kind: "thread",
           result: ThreadResult,
@@ -409,7 +401,7 @@ export class Conversations extends Context.Service<Conversations, {
         readonly chunk: Conversation.AnswerChunk
       }) {
         const { chunk, agentId } = request
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: chunk.idempotencyKey,
           kind: "chunk",
           result: NoResult,
@@ -438,12 +430,13 @@ export class Conversations extends Context.Service<Conversations, {
       const openMessage = Effect.fn("Conversations.openMessage")(function*(request: {
         readonly agentId: Ids.AgentId
         readonly message: typeof AgentRpcs.OutgoingMessage.Type
+        readonly replyTo?: Ids.Url
       }) {
         const outgoing = request.message
 
         if (outgoing.agentId !== request.agentId) return yield* new Conversation.UnknownAgent({ agentId: outgoing.agentId })
 
-        const outcome = yield* once({
+        const outcome = yield* store.once({
           key: outgoing.idempotencyKey,
           kind: "message",
           result: OpenedResult,
@@ -470,6 +463,7 @@ export class Conversations extends Context.Service<Conversations, {
             })
 
             if (outgoing.push !== undefined) yield* enqueuePushFor(message, outgoing.push)
+            if (request.replyTo !== undefined) yield* replyHooks.remember({ messageId: message.id, url: request.replyTo })
 
             return { messageId: message.id, conversationId }
           })

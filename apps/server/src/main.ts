@@ -1,5 +1,6 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem, Layer, Path } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { ServerConfig } from "./config/ServerConfig.ts"
 import { PocketServer } from "./PocketServer.ts"
 import { Pusher } from "./push/Pusher.ts"
@@ -18,7 +19,8 @@ const platform = Layer.unwrap(Effect.gen(function*() {
 
   return Layer.mergeAll(
     BunHttpServer.layer({ port: config.port, hostname: config.host, gracefulShutdownTimeout: "3 seconds" }),
-    databaseLayer(config.databaseFile)
+    databaseLayer(config.databaseFile),
+    FetchHttpClient.layer
   ).pipe(Layer.merge(Pusher.layer))
 }))
 

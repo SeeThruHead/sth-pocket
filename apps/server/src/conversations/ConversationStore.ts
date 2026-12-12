@@ -65,8 +65,12 @@ export class ConversationStore extends Context.Service<ConversationStore, {
     readonly entry: Conversation.Entry
   }): Effect.Effect<void>
   revisionOf(conversationId: Ids.ConversationId): Effect.Effect<Ids.Revision>
-  rememberedResult(key: Ids.IdempotencyKey): Effect.Effect<Option.Option<string>>
-  remember(request: { readonly key: Ids.IdempotencyKey; readonly kind: string; readonly result: string }): Effect.Effect<void>
+  once<A, E, R>(request: {
+    readonly key: Ids.IdempotencyKey
+    readonly kind: string
+    readonly result: Schema.Codec<A, string>
+    readonly command: Effect.Effect<A, E, R>
+  }): Effect.Effect<{ readonly result: A; readonly status: Conversation.Acceptance }, E, R>
 }>()("sth-pocket/server/conversations/ConversationStore") {
   static readonly layer = Layer.effect(
     ConversationStore,
@@ -250,6 +254,29 @@ export class ConversationStore extends Context.Service<ConversationStore, {
         Effect.orDie
       )
 
+      const once = <A, E, R>(request: {
+        readonly key: Ids.IdempotencyKey
+        readonly kind: string
+        readonly result: Schema.Codec<A, string>
+        readonly command: Effect.Effect<A, E, R>
+      }) =>
+        transaction(Effect.gen(function*() {
+          const remembered = yield* rememberedResult(request.key)
+
+          if (Option.isSome(remembered)) {
+            const result = yield* Schema.decodeEffect(request.result)(remembered.value).pipe(Effect.orDie)
+
+            return { result, status: "duplicate" as Conversation.Acceptance }
+          }
+
+          const result = yield* request.command
+          const encoded = yield* Schema.encodeEffect(request.result)(result).pipe(Effect.orDie)
+
+          yield* remember({ key: request.key, kind: request.kind, result: encoded })
+
+          return { result, status: "accepted" as Conversation.Acceptance }
+        }))
+
       return ConversationStore.of({
         transaction,
         exclusive,
@@ -267,8 +294,7 @@ export class ConversationStore extends Context.Service<ConversationStore, {
         message,
         putEntry,
         revisionOf,
-        rememberedResult,
-        remember
+        once
       })
     })
   )

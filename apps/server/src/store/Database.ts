@@ -88,6 +88,40 @@ const migrations = {
         since INTEGER NOT NULL
       )
     `
+  }),
+  "0003_activities": Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+
+    yield* sql`
+      CREATE TABLE activities (
+        id TEXT PRIMARY KEY,
+        live INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    `
+    yield* sql`
+      CREATE TABLE activity_start_tokens (
+        device_id TEXT PRIMARY KEY,
+        token TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    `
+    yield* sql`
+      CREATE TABLE activity_tokens (
+        activity_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        token TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (activity_id, device_id)
+      )
+    `
+    yield* sql`
+      CREATE TABLE reply_hooks (
+        message_id TEXT PRIMARY KEY,
+        url TEXT NOT NULL
+      )
+    `
   })
 }
 

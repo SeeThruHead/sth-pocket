@@ -2,15 +2,19 @@ import { Conversation, Ids } from "@sth-pocket/protocol"
 import { Array, Clock, Context, Duration, Effect, HashSet, Layer, PubSub, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { SqlClient, SqlSchema } from "effect/sql"
-import { PushJob } from "../push/Pusher.ts"
+import { LiveActivityJob, PushJob } from "../push/Pusher.ts"
+import { ReplyWebhookJob } from "../replies/ReplyHooks.ts"
+
+export const OutboxJob = Schema.Union([PushJob, LiveActivityJob, ReplyWebhookJob])
+export type OutboxJob = typeof OutboxJob.Type
 
 const DeliveryJson = Schema.fromJsonString(Conversation.Delivery)
 
-const PushJobJson = Schema.fromJsonString(PushJob)
+const OutboxJobJson = Schema.fromJsonString(OutboxJob)
 
 const encodeDelivery = Schema.encodeEffect(DeliveryJson)
 
-const encodePushJob = Schema.encodeEffect(PushJobJson)
+const encodeJob = Schema.encodeEffect(OutboxJobJson)
 
 const firstRetry = Duration.seconds(5)
 
@@ -18,9 +22,9 @@ const longestWait = Duration.hours(1)
 
 const attemptsBeforeGivingUp = 12
 
-export type DuePush = {
+export type DueJob = {
   readonly id: string
-  readonly job: PushJob
+  readonly job: OutboxJob
   readonly attempts: number
 }
 
@@ -39,14 +43,14 @@ export class Outbox extends Context.Service<Outbox, {
     readonly agentId: Ids.AgentId
     readonly delivery: Conversation.Delivery
   }): Effect.Effect<void>
-  enqueuePushes(jobs: ReadonlyArray<PushJob>): Effect.Effect<void>
+  enqueueJobs(jobs: ReadonlyArray<OutboxJob>): Effect.Effect<void>
   deliveriesFor(agentId: Ids.AgentId): Stream.Stream<Conversation.Delivery>
   pending(agentId: Ids.AgentId): Effect.Effect<ReadonlyArray<Conversation.Delivery>>
   acknowledge(request: { readonly agentId: Ids.AgentId; readonly deliveryId: Ids.DeliveryId }): Effect.Effect<void>
-  readonly duePushes: Effect.Effect<ReadonlyArray<DuePush>>
-  pushSent(id: string): Effect.Effect<void>
-  pushFailed(request: { readonly push: DuePush; readonly failure: string }): Effect.Effect<void>
-  readonly pushWakeups: Stream.Stream<void>
+  readonly dueJobs: Effect.Effect<ReadonlyArray<DueJob>>
+  jobDone(id: string): Effect.Effect<void>
+  jobFailed(request: { readonly due: DueJob; readonly failure: string }): Effect.Effect<void>
+  readonly jobWakeups: Stream.Stream<void>
   readonly newDeliveryId: Effect.Effect<Ids.DeliveryId>
 }>()("sth-pocket/server/outbox/Outbox") {
   static readonly layer = Layer.effect(
@@ -55,7 +59,7 @@ export class Outbox extends Context.Service<Outbox, {
       const sql = yield* SqlClient.SqlClient
       const random = yield* SecureRandom.SecureRandom
       const deliveryWakeups = yield* PubSub.unbounded<Ids.AgentId>()
-      const pushWakeups = yield* PubSub.unbounded<void>()
+      const jobWakeups = yield* PubSub.unbounded<void>()
 
       const pendingRows = SqlSchema.findAll({
         Request: Ids.AgentId,
@@ -68,10 +72,10 @@ export class Outbox extends Context.Service<Outbox, {
 
       const dueRows = SqlSchema.findAll({
         Request: Schema.Int,
-        Result: Schema.Struct({ id: Schema.String, body: PushJobJson, attempts: Schema.Int }),
+        Result: Schema.Struct({ id: Schema.String, body: OutboxJobJson, attempts: Schema.Int }),
         execute: (now) =>
           sql`SELECT id, body, attempts FROM outbox
-              WHERE kind = 'push' AND done_at IS NULL AND due_at <= ${now}
+              WHERE kind <> 'delivery' AND done_at IS NULL AND due_at <= ${now}
               ORDER BY due_at, rowid LIMIT 50`
       })
 
@@ -97,18 +101,18 @@ export class Outbox extends Context.Service<Outbox, {
         Effect.orDie
       )
 
-      const enqueuePush = Effect.fnUntraced(function*(job: PushJob) {
+      const enqueueJob = Effect.fnUntraced(function*(job: OutboxJob) {
         const id = yield* random.uuidV4()
-        const body = yield* encodePushJob(job)
+        const body = yield* encodeJob(job)
         const now = yield* Clock.currentTimeMillis
 
-        yield* sql`INSERT INTO outbox ${sql.insert({ id, kind: "push", agent_id: null, body, created_at: now, due_at: now })}`
+        yield* sql`INSERT INTO outbox ${sql.insert({ id, kind: job._tag, agent_id: null, body, created_at: now, due_at: now })}`
       })
 
-      const enqueuePushes = Effect.fn("Outbox.enqueuePushes")(
-        function*(jobs: ReadonlyArray<PushJob>) {
-          yield* Effect.forEach(jobs, enqueuePush, { discard: true })
-          yield* sql.afterCommit(PubSub.publish(pushWakeups, undefined).pipe(Effect.asVoid))
+      const enqueueJobs = Effect.fn("Outbox.enqueueJobs")(
+        function*(jobs: ReadonlyArray<OutboxJob>) {
+          yield* Effect.forEach(jobs, enqueueJob, { discard: true })
+          yield* sql.afterCommit(PubSub.publish(jobWakeups, undefined).pipe(Effect.asVoid))
         },
         Effect.orDie
       )
@@ -141,14 +145,14 @@ export class Outbox extends Context.Service<Outbox, {
         Effect.orDie
       )
 
-      const duePushes = Effect.gen(function*() {
+      const dueJobs = Effect.gen(function*() {
         const now = yield* Clock.currentTimeMillis
         const rows = yield* dueRows(now)
 
         return rows.map((row) => ({ id: row.id, job: row.body, attempts: row.attempts }))
-      }).pipe(Effect.orDie, Effect.withSpan("Outbox.duePushes"))
+      }).pipe(Effect.orDie, Effect.withSpan("Outbox.dueJobs"))
 
-      const pushSent = Effect.fn("Outbox.pushSent")(
+      const jobDone = Effect.fn("Outbox.jobDone")(
         function*(id: string) {
           const now = yield* Clock.currentTimeMillis
 
@@ -157,30 +161,30 @@ export class Outbox extends Context.Service<Outbox, {
         Effect.orDie
       )
 
-      const pushFailed = Effect.fn("Outbox.pushFailed")(
-        function*(request: { readonly push: DuePush; readonly failure: string }) {
+      const jobFailed = Effect.fn("Outbox.jobFailed")(
+        function*(request: { readonly due: DueJob; readonly failure: string }) {
           const now = yield* Clock.currentTimeMillis
-          const attempts = request.push.attempts + 1
+          const attempts = request.due.attempts + 1
           const givenUp = attempts >= attemptsBeforeGivingUp ? now : null
           const dueAt = now + Duration.toMillis(retryDelay(attempts))
 
           yield* sql`UPDATE outbox
                      SET attempts = ${attempts}, due_at = ${dueAt}, failure = ${request.failure}, done_at = ${givenUp}
-                     WHERE id = ${request.push.id}`
+                     WHERE id = ${request.due.id}`
         },
         Effect.orDie
       )
 
       return Outbox.of({
         enqueueDelivery,
-        enqueuePushes,
+        enqueueJobs,
         deliveriesFor,
         pending,
         acknowledge,
-        duePushes,
-        pushSent,
-        pushFailed,
-        pushWakeups: Stream.fromPubSub(pushWakeups),
+        dueJobs,
+        jobDone,
+        jobFailed,
+        jobWakeups: Stream.fromPubSub(jobWakeups),
         newDeliveryId
       })
     })

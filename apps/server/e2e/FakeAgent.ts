@@ -134,7 +134,8 @@ export class FakeAgent extends Context.Service<FakeAgent, {
             turn: ({ turn }) =>
               record((now) => ({ ...now, turns: Array.append(now.turns, turn) })).pipe(Effect.andThen(answer(turn))),
             reply: ({ reply }) => record((now) => ({ ...now, replies: Array.append(now.replies, reply) })),
-            toolDecision: ({ decision }) => record((now) => ({ ...now, decisions: Array.append(now.decisions, decision) }))
+            toolDecision: ({ decision }) => record((now) => ({ ...now, decisions: Array.append(now.decisions, decision) })),
+            activityEnded: () => Effect.void
           }).pipe(Effect.andThen(agent.Acknowledge({ agentId, deliveryId: delivery.deliveryId })))
 
         yield* agent.Connect({ agentId }).pipe(

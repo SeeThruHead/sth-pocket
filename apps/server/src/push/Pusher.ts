@@ -1,5 +1,5 @@
 import * as http2 from "node:http2"
-import { PhoneRpcs, Push } from "@sth-pocket/protocol"
+import { LiveActivityPush, PhoneRpcs, Push } from "@sth-pocket/protocol"
 import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Redacted, Result, Schedule, Schema } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
@@ -8,6 +8,8 @@ import { type PushSettings, ServerConfig } from "../config/ServerConfig.ts"
 
 type Registration = typeof PhoneRpcs.DeviceRegistration.Type
 
+type Environment = typeof PhoneRpcs.PushEnvironment.Type
+
 export const DeviceTarget = Schema.TaggedStruct("device", { registration: PhoneRpcs.DeviceRegistration })
 
 export const AccountTarget = Schema.TaggedStruct("account", {})
@@ -15,8 +17,30 @@ export const AccountTarget = Schema.TaggedStruct("account", {})
 export const PushTarget = Schema.Union([DeviceTarget, AccountTarget])
 export type PushTarget = typeof PushTarget.Type
 
-export const PushJob = Schema.Struct({ target: PushTarget, payload: Push.PushPayload })
+export const PushJob = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("push"),
+  target: PushTarget,
+  payload: Push.PushPayload
+})
 export type PushJob = typeof PushJob.Type
+
+export const ActivityTokenTarget = Schema.TaggedStruct("activityToken", {
+  token: Schema.String,
+  environment: PhoneRpcs.PushEnvironment
+})
+
+export const SimulatorTarget = Schema.TaggedStruct("simulator", {})
+
+export const ActivityTarget = Schema.Union([ActivityTokenTarget, SimulatorTarget])
+export type ActivityTarget = typeof ActivityTarget.Type
+
+export const LiveActivityJob = Schema.TaggedStruct("liveActivity", {
+  target: ActivityTarget,
+  payload: LiveActivityPush.LiveActivityPayload
+})
+export type LiveActivityJob = typeof LiveActivityJob.Type
+
+export type ActivityToken = { readonly token: string; readonly environment: Environment }
 
 export const PushOutcome = Schema.Literals(["delivered", "gone"])
 export type PushOutcome = typeof PushOutcome.Type
@@ -35,7 +59,11 @@ const goneReasons: ReadonlyArray<string> = ["BadDeviceToken", "Unregistered", "D
 
 const bundlePattern = /^[A-Za-z0-9.-]+$/
 
+const liveActivitySuffix = ".push-type.liveactivity"
+
 const payloadJson = Schema.encodeSync(Schema.fromJsonString(Push.PushPayload))
+
+const liveActivityJson = Schema.encodeSync(Schema.fromJsonString(LiveActivityPush.LiveActivityPayload))
 
 const headerJson = Schema.encodeSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Int]))))
 
@@ -51,11 +79,16 @@ const pkcs8Of = (pem: string): Uint8Array<ArrayBuffer> =>
     )
   )
 
-const devicesOnly = (environments: ReadonlyArray<typeof PhoneRpcs.PushEnvironment.Type>) =>
+const devicesOnly = (environments: ReadonlyArray<Environment>) =>
   (devices: ReadonlyArray<Registration>): ReadonlyArray<PushTarget> =>
     devices
       .filter((device) => environments.includes(device.environment))
       .map((registration) => DeviceTarget.make({ registration }))
+
+const apnsActivityTargets = (tokens: ReadonlyArray<ActivityToken>): ReadonlyArray<ActivityTarget> =>
+  tokens
+    .filter((token) => token.environment !== "simulator")
+    .map((token) => ActivityTokenTarget.make(token))
 
 const simulatorTargets = (devices: ReadonlyArray<Registration>): ReadonlyArray<PushTarget> => {
   const simulators = devicesOnly(["simulator"])(devices)
@@ -65,13 +98,13 @@ const simulatorTargets = (devices: ReadonlyArray<Registration>): ReadonlyArray<P
 
 const simulatorPushCommand = (request: {
   readonly device: string
-  readonly bundleId: string
-  readonly payload: Push.PushPayload
+  readonly topic: string
+  readonly json: string
 }) =>
   [
     "f=$(mktemp)",
-    `echo ${Base64.encode(payloadJson(request.payload))} | base64 -d > "$f"`,
-    `xcrun simctl push ${request.device} ${request.bundleId} "$f"`,
+    `echo ${Base64.encode(request.json)} | base64 -d > "$f"`,
+    `xcrun simctl push ${request.device} ${request.topic} "$f"`,
     "status=$?",
     'rm -f "$f"',
     "exit $status"
@@ -114,12 +147,19 @@ const outcomeOf = (answer: Answer): Effect.Effect<PushOutcome, PushFailed> => {
   return Effect.fail(new PushFailed({ message: `APNs refused the push with ${answer.status}: ${answer.body}` }))
 }
 
-const originFor = (registration: Registration) =>
-  registration.environment === "production" ? "https://api.push.apple.com" : "https://api.sandbox.push.apple.com"
+const originFor = (environment: Environment) =>
+  environment === "production" ? "https://api.push.apple.com" : "https://api.sandbox.push.apple.com"
+
+const safeForShell = (request: { readonly value: string; readonly what: string }) =>
+  bundlePattern.test(request.value)
+    ? Effect.void
+    : Effect.fail(new PushFailed({ message: `The ${request.what} ${request.value} is not safe to pass to a shell.` }))
 
 export class Pusher extends Context.Service<Pusher, {
   targetsFor(devices: ReadonlyArray<Registration>): ReadonlyArray<PushTarget>
   send(job: PushJob): Effect.Effect<PushOutcome, PushFailed>
+  activityTargets(tokens: ReadonlyArray<ActivityToken>): ReadonlyArray<ActivityTarget>
+  sendActivity(job: LiveActivityJob): Effect.Effect<PushOutcome, PushFailed>
 }>()("sth-pocket/server/push/Pusher") {
   static readonly layerApns = (settings: Extract<PushSettings, { readonly _tag: "Apns" }>) =>
     Layer.effect(
@@ -156,19 +196,19 @@ export class Pusher extends Context.Service<Pusher, {
 
         const token = yield* Effect.cachedWithTTL(signed, tokenLifetime)
 
-        const sendToDevice = Effect.fnUntraced(function*(registration: Registration, payload: Push.PushPayload) {
+        const sendToApns = Effect.fnUntraced(function*(request: {
+          readonly environment: Environment
+          readonly deviceToken: string
+          readonly headers: Record<string, string>
+          readonly body: string
+        }) {
           const bearer = yield* token
 
           return yield* posted({
-            origin: originFor(registration),
-            path: `/3/device/${registration.token}`,
-            headers: {
-              authorization: `bearer ${bearer}`,
-              "apns-topic": settings.topic,
-              "apns-push-type": "alert",
-              "apns-priority": payload.aps["interruption-level"] === "passive" ? "5" : "10"
-            },
-            body: payloadJson(payload)
+            origin: originFor(request.environment),
+            path: `/3/device/${request.deviceToken}`,
+            headers: { authorization: `bearer ${bearer}`, ...request.headers },
+            body: request.body
           }).pipe(
             Effect.timeoutOrElse({
               duration: waitPerAttempt,
@@ -179,6 +219,18 @@ export class Pusher extends Context.Service<Pusher, {
           )
         })
 
+        const sendToDevice = (registration: Registration, payload: Push.PushPayload) =>
+          sendToApns({
+            environment: registration.environment,
+            deviceToken: registration.token,
+            headers: {
+              "apns-topic": settings.topic,
+              "apns-push-type": "alert",
+              "apns-priority": payload.aps["interruption-level"] === "passive" ? "5" : "10"
+            },
+            body: payloadJson(payload)
+          })
+
         const send = Effect.fn("Pusher.send")(function*(job: PushJob) {
           return yield* Match.valueTags(job.target, {
             device: ({ registration }) => sendToDevice(registration, job.payload),
@@ -186,7 +238,29 @@ export class Pusher extends Context.Service<Pusher, {
           })
         })
 
-        return Pusher.of({ targetsFor: devicesOnly(["production", "sandbox"]), send })
+        const sendActivity = Effect.fn("Pusher.sendActivity")(function*(job: LiveActivityJob) {
+          return yield* Match.valueTags(job.target, {
+            activityToken: (target) =>
+              sendToApns({
+                environment: target.environment,
+                deviceToken: target.token,
+                headers: {
+                  "apns-topic": `${settings.topic}${liveActivitySuffix}`,
+                  "apns-push-type": "liveactivity",
+                  "apns-priority": "10"
+                },
+                body: liveActivityJson(job.payload)
+              }),
+            simulator: () => Effect.fail(new PushFailed({ message: "APNs cannot push to the simulator." }))
+          })
+        })
+
+        return Pusher.of({
+          targetsFor: devicesOnly(["production", "sandbox"]),
+          send,
+          activityTargets: apnsActivityTargets,
+          sendActivity
+        })
       })
     )
 
@@ -196,21 +270,11 @@ export class Pusher extends Context.Service<Pusher, {
       Effect.gen(function*() {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
-        const send = Effect.fn("Pusher.send")(function*(job: PushJob) {
-          const bundleId = Match.valueTags(job.target, {
-            device: ({ registration }) => registration.bundleId,
-            account: () => settings.bundleId
-          })
+        const simctlPush = Effect.fnUntraced(function*(request: { readonly topic: string; readonly json: string }) {
+          yield* safeForShell({ value: request.topic, what: "bundle id" })
+          yield* safeForShell({ value: settings.device, what: "simulator" })
 
-          if (!bundlePattern.test(bundleId)) {
-            return yield* new PushFailed({ message: `The bundle id ${bundleId} is not safe to pass to a shell.` })
-          }
-
-          if (!bundlePattern.test(settings.device)) {
-            return yield* new PushFailed({ message: `The simulator ${settings.device} is not safe to pass to a shell.` })
-          }
-
-          const command = simulatorPushCommand({ device: settings.device, bundleId, payload: job.payload })
+          const command = simulatorPushCommand({ device: settings.device, topic: request.topic, json: request.json })
 
           yield* spawner.string(ChildProcess.make("bash", [settings.macScript, "run", command])).pipe(
             Effect.timeout("90 seconds"),
@@ -220,7 +284,25 @@ export class Pusher extends Context.Service<Pusher, {
           return "delivered" as const
         })
 
-        return Pusher.of({ targetsFor: simulatorTargets, send })
+        const send = Effect.fn("Pusher.send")(function*(job: PushJob) {
+          const bundleId = Match.valueTags(job.target, {
+            device: ({ registration }) => registration.bundleId,
+            account: () => settings.bundleId
+          })
+
+          return yield* simctlPush({ topic: bundleId, json: payloadJson(job.payload) })
+        })
+
+        const sendActivity = Effect.fn("Pusher.sendActivity")(function*(job: LiveActivityJob) {
+          return yield* simctlPush({ topic: `${settings.bundleId}${liveActivitySuffix}`, json: liveActivityJson(job.payload) })
+        })
+
+        return Pusher.of({
+          targetsFor: simulatorTargets,
+          send,
+          activityTargets: () => [SimulatorTarget.make({})],
+          sendActivity
+        })
       })
     )
 
@@ -252,7 +334,11 @@ export class Pusher extends Context.Service<Pusher, {
           Effect.mapError(() => new PushFailed({ message: "Pushover did not accept the message." }))
         )
 
-        return Pusher.of({ targetsFor: () => [AccountTarget.make({})], send })
+        const sendActivity = Effect.fn("Pusher.sendActivity")(function*(_job: LiveActivityJob) {
+          return yield* new PushFailed({ message: "Pushover cannot show Live Activities." })
+        })
+
+        return Pusher.of({ targetsFor: () => [AccountTarget.make({})], send, activityTargets: () => [], sendActivity })
       })
     ).pipe(Layer.provide(FetchHttpClient.layer))
 

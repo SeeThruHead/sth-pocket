@@ -1,10 +1,11 @@
-import { Conversation, Ids } from "@sth-pocket/protocol"
+import { Activity, Conversation, Ids, PushApi } from "@sth-pocket/protocol"
 import { Deferred, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcServer } from "effect/rpc"
 import { agentOf, phoneOf } from "../auth/Auth.ts"
 import { type Principal, Tokens } from "../auth/Tokens.ts"
 import { Conversations } from "../conversations/Conversations.ts"
+import { PushSurface } from "../pushapi/PushSurface.ts"
 import { PocketAgentRpcs, PocketPhoneRpcs } from "../rpc/Handlers.ts"
 import { Connections } from "./Connections.ts"
 
@@ -18,13 +19,23 @@ const clientHeader = "x-pocket-client"
 
 const appClient = "app"
 
-const notFound = HttpServerResponse.text("No such message.\n", { status: 404 })
+const encodeAccepted = Schema.encodeSync(Schema.fromJsonString(PushApi.Accepted))
+
+const encodeRefusal = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Union([Activity.ActivityNotFound, Conversation.ConversationNotFound]))
+)
+
+const jsonResponse = (response: { readonly json: string; readonly status: number }) =>
+  HttpServerResponse.text(response.json, { status: response.status, contentType: "application/json" })
+
+const notFound =HttpServerResponse.text("No such message.\n", { status: 404 })
 
 export const Routes = Layer.effectDiscard(Effect.gen(function*() {
   const router = yield* HttpRouter.HttpRouter
   const tokens = yield* Tokens
   const connections = yield* Connections
   const conversations = yield* Conversations
+  const surface = yield* PushSurface
   const phone = yield* RpcServer.makeProtocolWithHttpEffectWebsocket
   const agent = yield* RpcServer.makeProtocolWithHttpEffectWebsocket
 
@@ -79,8 +90,24 @@ export const Routes = Layer.effectDiscard(Effect.gen(function*() {
     return HttpServerResponse.text(json, { contentType: "application/json" })
   })
 
+  const pushed = (sender: Ids.AgentId) =>
+    Effect.gen(function*() {
+      const body = yield* HttpServerRequest.schemaBodyJson(PushApi.Body)
+      const accepted = yield* surface.push({ sender, body })
+
+      return jsonResponse({ json: encodeAccepted(accepted), status: 200 })
+    }).pipe(
+      Effect.catchTags({
+        SchemaError: (error) => Effect.succeed(HttpServerResponse.text(`${error.message}\n`, { status: 400 })),
+        HttpServerError: () => Effect.succeed(HttpServerResponse.text("The body could not be read.\n", { status: 400 })),
+        ActivityNotFound: (error) => Effect.succeed(jsonResponse({ json: encodeRefusal(error), status: 404 })),
+        ConversationNotFound: (error) => Effect.succeed(jsonResponse({ json: encodeRefusal(error), status: 404 }))
+      })
+    )
+
   yield* router.add("GET", "/rpc/phone", authorized(phoneOf, phoneSocket))
   yield* router.add("GET", "/rpc/agent", authorized(agentOf, agentSocket))
   yield* router.add("GET", "/messages/:messageId", authorized(phoneOf, () => messageTree))
+  yield* router.add("POST", "/v1/push", authorized(agentOf, pushed))
   yield* router.add("GET", "/health", HttpServerResponse.text("ok\n"))
 }))
