@@ -78,6 +78,16 @@ const migrations = {
         created_at INTEGER NOT NULL
       )
     `
+  }),
+  "0002_voice_following": Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+
+    yield* sql`
+      CREATE TABLE voice_following (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        since INTEGER NOT NULL
+      )
+    `
   })
 }
 

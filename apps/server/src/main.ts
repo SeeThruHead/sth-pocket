@@ -4,6 +4,7 @@ import { ServerConfig } from "./config/ServerConfig.ts"
 import { PocketServer } from "./PocketServer.ts"
 import { Pusher } from "./push/Pusher.ts"
 import { databaseLayer } from "./store/Database.ts"
+import { voiceNotesFromEnvironment } from "./voice/VoiceNotesLive.ts"
 
 const platform = Layer.unwrap(Effect.gen(function*() {
   const config = yield* ServerConfig
@@ -21,10 +22,12 @@ const platform = Layer.unwrap(Effect.gen(function*() {
   ).pipe(Layer.merge(Pusher.layer))
 }))
 
-const App = PocketServer.pipe(
-  Layer.provide(platform),
-  Layer.provide(ServerConfig.layer),
-  Layer.provide(BunServices.layer)
+const Server = PocketServer.pipe(
+  Layer.provideMerge(platform),
+  Layer.provideMerge(ServerConfig.layer),
+  Layer.provideMerge(BunServices.layer)
 )
+
+const App = voiceNotesFromEnvironment.pipe(Layer.provideMerge(Server))
 
 BunRuntime.runMain(Layer.launch(App))

@@ -11,6 +11,7 @@ Environment=POCKET_PORT=8795
 Environment=POCKET_DB=%h/.local/share/sth-pocket/server/pocket.sqlite
 Environment=POCKET_PUSHER=simulator
 Environment=POCKET_SIMULATOR_DEVICE=pocket-e2e
+Environment=POCKET_VOICE_NOTES=router
 Restart=on-failure
 RestartSec=5
 
