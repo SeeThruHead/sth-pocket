@@ -4,3 +4,5 @@ build/
 DerivedData/
 .DS_Store
 dist/
+runs/
+*.log
