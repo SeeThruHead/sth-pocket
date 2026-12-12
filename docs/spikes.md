@@ -32,8 +32,10 @@ version in the same installed build, no rebuild.
 Shane also uses the ring for everyday questions ("where should I eat near the Pantheon?") and wants the answers
 the way ChatGPT shows them: a chat thread whose answers are rich views. See docs/places.md. The spike carried
 forward must have a chat thread view and these components: `placeCard` (photo, rating, distance, open-now,
-Directions opening Apple Maps), `map` (MapKit pins), `placeList`, and `followUps` (chips that send their text as
-the next message in the thread). Use canned place data for the spike.
+embedded walking directions that open Google Maps on tap), `map` (MapKit pins), `placeList`, and `followUps`
+(chips that send their text as the next message in the thread). The chat knows Shane's itinerary and current
+location, so answers show distance and open-now against where he is. Use canned place data and a canned
+itinerary for the spike.
 
 ## Rules for every spike
 
