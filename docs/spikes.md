@@ -27,6 +27,14 @@ view on the server (move the buttons above the list, add a third button "Approve
 colour, and for spikes that can, change behaviour such as "Hold asks for a reason first") and show the new
 version in the same installed build, no rebuild.
 
+## Second scenario: a chat answer with places (added 12 Dec)
+
+Shane also uses the ring for everyday questions ("where should I eat near the Pantheon?") and wants the answers
+the way ChatGPT shows them: a chat thread whose answers are rich views. See docs/places.md. The spike carried
+forward must have a chat thread view and these components: `placeCard` (photo, rating, distance, open-now,
+Directions opening Apple Maps), `map` (MapKit pins), `placeList`, and `followUps` (chips that send their text as
+the next message in the thread). Use canned place data for the spike.
+
 ## Rules for every spike
 
 - Work only in your own folder `spikes/<your-spike>/` in this repo. Commit there when done (no AI attribution,
