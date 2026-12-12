@@ -1,0 +1,18 @@
+{
+  "name": "sth-pocket-ios-dev-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "fixtures": "bun run src/fixtures.ts",
+    "probe": "bun run src/probe.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.0",
+    "@sth-pocket/protocol": "file:../../packages/protocol",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.3"
+  }
+}

@@ -1,0 +1,133 @@
+name: Pocket
+options:
+  bundleIdPrefix: com.shanekeulen
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 7C948CA8W5
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    POCKET_APP_ENTITLEMENTS: Support/AppGroup.entitlements
+    POCKET_EXTENSION_ENTITLEMENTS: Support/AppGroup.entitlements
+targets:
+  Pocket:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+    dependencies:
+      - target: PocketService
+      - target: PocketContent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket
+        CODE_SIGN_ENTITLEMENTS: $(POCKET_APP_ENTITLEMENTS)
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Pocket attaches where you are to questions, for distances, walking routes and open-now.
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.shanekeulen.pocket.setup
+            CFBundleURLSchemes: [pocket]
+        LSApplicationQueriesSchemes: [comgooglemaps]
+        UIBackgroundModes: [remote-notification]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+  PocketService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+      - path: Shared/Core
+      - path: Shared/Protocol.generated.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.service
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: $(POCKET_EXTENSION_ENTITLEMENTS)
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket Service
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+  PocketContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationContent
+      - path: Shared
+    dependencies:
+      - sdk: UserNotificationsUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.content
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: $(POCKET_EXTENSION_ENTITLEMENTS)
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket View
+    info:
+      path: NotificationContent/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
+          NSExtensionAttributes:
+            UNNotificationExtensionCategory: [POCKET_MESSAGE]
+            UNNotificationExtensionInitialContentSizeRatio: 1.0
+            UNNotificationExtensionDefaultContentHidden: true
+            UNNotificationExtensionUserInteractionEnabled: true
+  PocketTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+        excludes:
+          - Fixtures
+      - path: Tests/Fixtures
+        buildPhase: resources
+      - path: App/Core
+      - path: Shared/Core
+      - path: Shared/Protocol.generated.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.tests
+  PocketUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Pocket
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.uitests
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: Pocket
+schemes:
+  Pocket:
+    build:
+      targets:
+        Pocket: all
+    run:
+      config: Debug
+    test:
+      targets:
+        - PocketTests
+        - PocketUITests
