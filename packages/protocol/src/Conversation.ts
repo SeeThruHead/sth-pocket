@@ -9,6 +9,7 @@ import {
   NodeId,
   Revision,
   ThreadId,
+  ToolCallId,
   TurnId,
   Url,
   ViewId
@@ -146,6 +147,29 @@ export const Reply = Schema.Struct({
 }).annotate({ identifier: "Reply" })
 export type Reply = typeof Reply.Type
 
+export const ToolVerdict = Schema.Literals(["approve", "deny"]).annotate({ identifier: "ToolVerdict" })
+export type ToolVerdict = typeof ToolVerdict.Type
+
+export const ToolDecision = Schema.Struct({
+  idempotencyKey: IdempotencyKey,
+  conversationId: ConversationId,
+  messageId: MessageId,
+  toolCallId: ToolCallId,
+  verdict: ToolVerdict,
+  reason: Schema.optionalKey(Text),
+  sentAt: EpochMillis
+}).annotate({ identifier: "ToolDecision" })
+export type ToolDecision = typeof ToolDecision.Type
+
+export const NewThread = Schema.Struct({
+  idempotencyKey: IdempotencyKey,
+  conversationId: ConversationId,
+  threadId: ThreadId,
+  title: Schema.optionalKey(NonEmptyText),
+  createdAt: EpochMillis
+}).annotate({ identifier: "NewThread" })
+export type NewThread = typeof NewThread.Type
+
 export const Snapshot = Schema.TaggedStruct("snapshot", {
   revision: Revision,
   conversation: Conversation,
@@ -188,10 +212,19 @@ export const TurnDelivery = Schema.TaggedStruct("turn", {
 
 export const ReplyDelivery = Schema.TaggedStruct("reply", {
   deliveryId: DeliveryId,
-  reply: Reply
+  reply: Reply,
+  threadId: Schema.optionalKey(ThreadId)
 }).annotate({ identifier: "ReplyDelivery" })
 
-export const Delivery = Schema.Union([TurnDelivery, ReplyDelivery]).annotate({ identifier: "AgentDelivery" })
+export const ToolDecisionDelivery = Schema.TaggedStruct("toolDecision", {
+  deliveryId: DeliveryId,
+  decision: ToolDecision,
+  threadId: Schema.optionalKey(ThreadId)
+}).annotate({ identifier: "ToolDecisionDelivery" })
+
+export const Delivery = Schema.Union([TurnDelivery, ReplyDelivery, ToolDecisionDelivery]).annotate({
+  identifier: "AgentDelivery"
+})
 export type Delivery = typeof Delivery.Type
 
 export const Acceptance = Schema.Literals(["accepted", "duplicate"]).annotate({ identifier: "Acceptance" })
@@ -203,6 +236,11 @@ export class ConversationNotFound extends Schema.TaggedError<ConversationNotFoun
 
 export class MessageNotFound extends Schema.TaggedError<MessageNotFound, { readonly brand: unique symbol }>()("MessageNotFound", {
   messageId: MessageId
+}) {}
+
+export class ToolCallNotFound extends Schema.TaggedError<ToolCallNotFound, { readonly brand: unique symbol }>()("ToolCallNotFound", {
+  messageId: MessageId,
+  toolCallId: ToolCallId
 }) {}
 
 export class TurnNotFound extends Schema.TaggedError<TurnNotFound, { readonly brand: unique symbol }>()("TurnNotFound", {

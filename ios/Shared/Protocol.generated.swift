@@ -3273,6 +3273,119 @@ extension UnknownServerAction: Codable {
   }
 }
 
+struct ToolDecision: Hashable, Sendable {
+  let idempotencyKey: IdempotencyKey
+  let conversationId: ConversationId
+  let messageId: MessageId
+  let toolCallId: ToolCallId
+  let verdict: ToolVerdict
+  let reason: String?
+  let sentAt: EpochMillis
+}
+
+extension ToolDecision: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case idempotencyKey
+    case conversationId
+    case messageId
+    case toolCallId
+    case verdict
+    case reason
+    case sentAt
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    idempotencyKey = try container.decode(IdempotencyKey.self, forKey: .idempotencyKey)
+    conversationId = try container.decode(ConversationId.self, forKey: .conversationId)
+    messageId = try container.decode(MessageId.self, forKey: .messageId)
+    toolCallId = try container.decode(ToolCallId.self, forKey: .toolCallId)
+    verdict = try container.decode(ToolVerdict.self, forKey: .verdict)
+    reason = try container.decodeIfPresent(String.self, forKey: .reason)
+    sentAt = try container.decode(EpochMillis.self, forKey: .sentAt)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(idempotencyKey, forKey: .idempotencyKey)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(messageId, forKey: .messageId)
+    try container.encode(toolCallId, forKey: .toolCallId)
+    try container.encode(verdict, forKey: .verdict)
+    try container.encodeIfPresent(reason, forKey: .reason)
+    try container.encode(sentAt, forKey: .sentAt)
+  }
+}
+
+enum ToolVerdict: Hashable, Sendable {
+  case approve
+  case deny
+  case unknown(String)
+
+  init(rawValue: String) {
+    switch rawValue {
+      case "approve": self = .approve
+      case "deny": self = .deny
+      default: self = .unknown(rawValue)
+    }
+  }
+
+  var rawValue: String {
+    switch self {
+      case .approve: return "approve"
+      case .deny: return "deny"
+      case let .unknown(rawValue): return rawValue
+    }
+  }
+}
+
+extension ToolVerdict: Codable {
+  init(from decoder: Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+struct NewThread: Hashable, Sendable {
+  let idempotencyKey: IdempotencyKey
+  let conversationId: ConversationId
+  let threadId: ThreadId
+  let title: String?
+  let createdAt: EpochMillis
+}
+
+extension NewThread: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case idempotencyKey
+    case conversationId
+    case threadId
+    case title
+    case createdAt
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    idempotencyKey = try container.decode(IdempotencyKey.self, forKey: .idempotencyKey)
+    conversationId = try container.decode(ConversationId.self, forKey: .conversationId)
+    threadId = try container.decode(ThreadId.self, forKey: .threadId)
+    title = try container.decodeIfPresent(String.self, forKey: .title)
+    createdAt = try container.decode(EpochMillis.self, forKey: .createdAt)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(idempotencyKey, forKey: .idempotencyKey)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(threadId, forKey: .threadId)
+    try container.encodeIfPresent(title, forKey: .title)
+    try container.encode(createdAt, forKey: .createdAt)
+  }
+}
+
 struct SubscribeRequest: Hashable, Sendable {
   let conversationId: ConversationId
   let sinceRevision: Revision?
@@ -3371,6 +3484,70 @@ extension ReplyAccepted: Codable {
   func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(status, forKey: .status)
+  }
+}
+
+struct DecisionAccepted: Hashable, Sendable {
+  let status: Acceptance
+}
+
+extension DecisionAccepted: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case status
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    status = try container.decode(Acceptance.self, forKey: .status)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(status, forKey: .status)
+  }
+}
+
+struct ThreadAccepted: Hashable, Sendable {
+  let thread: TopicThread
+  let status: Acceptance
+}
+
+extension ThreadAccepted: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case thread
+    case status
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    thread = try container.decode(TopicThread.self, forKey: .thread)
+    status = try container.decode(Acceptance.self, forKey: .status)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(thread, forKey: .thread)
+    try container.encode(status, forKey: .status)
+  }
+}
+
+struct MessageRequest: Hashable, Sendable {
+  let messageId: MessageId
+}
+
+extension MessageRequest: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case messageId
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    messageId = try container.decode(MessageId.self, forKey: .messageId)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(messageId, forKey: .messageId)
   }
 }
 

@@ -2,15 +2,19 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
   Acceptance,
+  AgentMessage,
   Conversation,
   ConversationEvent,
   ConversationNotFound,
   MessageNotFound,
+  NewThread,
   NewTurn,
   Reply,
-  Thread
+  Thread,
+  ToolCallNotFound,
+  ToolDecision
 } from "./Conversation.ts"
-import { ConversationId, DeviceId, Revision, TurnId } from "./Ids.ts"
+import { ConversationId, DeviceId, MessageId, Revision, TurnId } from "./Ids.ts"
 import { NonEmptyText, Text } from "./Text.ts"
 
 export const SubscribeRequest = Schema.Struct({
@@ -23,6 +27,14 @@ export const TurnAccepted = Schema.Struct({ turnId: TurnId, status: Acceptance }
 })
 
 export const ReplyAccepted = Schema.Struct({ status: Acceptance }).annotate({ identifier: "ReplyAccepted" })
+
+export const DecisionAccepted = Schema.Struct({ status: Acceptance }).annotate({ identifier: "DecisionAccepted" })
+
+export const ThreadAccepted = Schema.Struct({ thread: Thread, status: Acceptance }).annotate({
+  identifier: "ThreadAccepted"
+})
+
+export const MessageRequest = Schema.Struct({ messageId: MessageId }).annotate({ identifier: "MessageRequest" })
 
 export const PushEnvironment = Schema.Literals(["production", "sandbox", "simulator"]).annotate({
   identifier: "PushEnvironment"
@@ -52,6 +64,13 @@ export class PhoneRpcs extends RpcGroup.make(
     success: ReplyAccepted,
     error: Schema.Union([ConversationNotFound, MessageNotFound])
   }),
+  Rpc.make("DecideToolCall", {
+    payload: ToolDecision,
+    success: DecisionAccepted,
+    error: Schema.Union([ConversationNotFound, MessageNotFound, ToolCallNotFound])
+  }),
+  Rpc.make("CreateThread", { payload: NewThread, success: ThreadAccepted, error: ConversationNotFound }),
+  Rpc.make("GetMessage", { payload: MessageRequest, success: AgentMessage, error: MessageNotFound }),
   Rpc.make("RegisterDevice", { payload: DeviceRegistration }),
   Rpc.make("ListConversations", { success: Schema.Array(Conversation) }),
   Rpc.make("ListThreads", { payload: ThreadsRequest, success: Schema.Array(Thread), error: ConversationNotFound })
