@@ -1,0 +1,22 @@
+{
+  "name": "sth-pocket",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "bun run --filter '*' lint",
+    "test": "bun run --filter '*' test",
+    "gen:swift": "bun run --filter @sth-pocket/protocol gen:swift",
+    "check:swift": "bun run --filter @sth-pocket/protocol check:swift"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.67.7",
+    "oxlint": "1.91.0",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "effect": "4.2.0",
+    "@effect/vitest": "4.2.0"
+  }
+}
