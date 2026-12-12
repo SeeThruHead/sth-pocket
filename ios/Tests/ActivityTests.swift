@@ -244,12 +244,12 @@ struct ActivityReconcileTests {
     #expect(replayed.filter(\.isStart).isEmpty)
   }
 
-  @Test func aShownActivityMissingFromAFreshSnapshotIsEndedWithItsLastState() {
+  @Test func aShownActivityMissingFromAFreshSnapshotIsEndedAndDismissedAtOnce() {
     let shown = appeared(startedInBackground().0)
     let (ended, effects) = snapshot(shown)
     let (_, afterwards) = Reducer.reduce(ended, .becameActive(at: EpochMillis(5000)))
 
-    #expect(effects == [.endActivity(Samples.deployId, Samples.deploy(0.1), .byDefault)])
+    #expect(effects == [.endActivity(Samples.deployId, Samples.deploy(0.1), .immediate)])
     #expect(ended.activities.isEmpty)
     #expect(ended.localActivities.isEmpty)
     #expect(afterwards.isEmpty)
@@ -290,13 +290,16 @@ struct ActivityReconcileTests {
     #expect(afterwards.isEmpty)
   }
 
-  @Test func anEndWhileWaitingStopsItStartingLater() {
+  @Test func anEndWhileWaitingWithdrawsItsNoticeAndStopsItStartingLater() {
     let (waiting, _) = startedInBackground()
     let end = ServerActivityChange.end(Samples.deployId, state: Samples.deploy(1, status: .done), dismissal: .immediate)
     let (ended, effects) = Reducer.reduce(waiting, .rpc(generation: waiting.generation, .activityChanged([end])))
     let (_, active) = Reducer.reduce(ended, .becameActive(at: EpochMillis(5000)))
 
-    #expect(effects.isEmpty)
+    #expect(effects == [.withdrawLocalNotice("activity-waiting-deploy-42")])
+    #expect(ended.activities.isEmpty)
+    #expect(ended.localActivities.isEmpty)
+    #expect(ended.waitNoticed.isEmpty)
     #expect(active.isEmpty)
   }
 

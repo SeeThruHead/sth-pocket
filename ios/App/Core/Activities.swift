@@ -215,7 +215,9 @@ extension Reducer {
       return (updated, [.updateActivity(id, content, staleAt: staleAt)])
     case let .end(id, content, dismissal):
       let ended = with(state) { $0.activities[id] = nil; $0.endedOnServer[id] = ServerEnd(state: content, dismissal: dismissal) }
-      return endLocally(ended, id)
+      let (withdrawn, withdrawal) = withdrawWaitNotice(ended, id)
+      let (gone, ending) = endLocally(withdrawn, id)
+      return (gone, withdrawal + ending)
     }
   }
 
@@ -232,8 +234,7 @@ extension Reducer {
   }
 
   static func activityAppeared(_ state: AppState, _ id: ActivityId, title: String, _ content: ActivityState) -> Step {
-    let running = with(state) { $0.localActivities[id] = .running; $0.waitNoticed.remove(id) }
-    let withdrawal: [AppEffect] = state.waitNoticed.contains(id) ? [.withdrawLocalNotice(WaitingNotice.id(id))] : []
+    let (running, withdrawal) = withdrawWaitNotice(with(state) { $0.localActivities[id] = .running }, id)
     guard state.endedOnServer[id] == nil else {
       let (ended, ending) = endLocally(running, id)
       return (ended, withdrawal + ending)
@@ -344,14 +345,18 @@ extension Reducer {
   }
 
   private static func endedWhileAway(_ state: AppState, _ activity: LiveActivity) -> Step {
-    let withdrawal: [AppEffect] = state.waitNoticed.contains(activity.id) ? [.withdrawLocalNotice(WaitingNotice.id(activity.id))] : []
     let ended = with(state) {
       $0.activities[activity.id] = nil
-      $0.waitNoticed.remove(activity.id)
-      $0.endedOnServer[activity.id] = ServerEnd(state: activity.state, dismissal: .byDefault)
+      $0.endedOnServer[activity.id] = ServerEnd(state: activity.state, dismissal: .immediate)
     }
-    let (gone, ending) = endLocally(ended, activity.id)
+    let (withdrawn, withdrawal) = withdrawWaitNotice(ended, activity.id)
+    let (gone, ending) = endLocally(withdrawn, activity.id)
     return (gone, withdrawal + ending)
+  }
+
+  private static func withdrawWaitNotice(_ state: AppState, _ id: ActivityId) -> Step {
+    guard state.waitNoticed.contains(id) else { return (state, []) }
+    return (with(state) { $0.waitNoticed.remove(id) }, [.withdrawLocalNotice(WaitingNotice.id(id))])
   }
 
   private static func startLocally(_ state: AppState, _ activity: LiveActivity) -> Step {
