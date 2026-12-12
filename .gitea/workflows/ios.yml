@@ -12,7 +12,7 @@ jobs:
   ios:
     runs-on: macos
     env:
-      POCKET_DEVICE: pocket-ci
+      POCKET_DEVICE: pocket-ci-${{ github.run_id }}
       POCKET_E2E_PORT: "8796"
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +28,7 @@ jobs:
           cd apps/server
           POCKET_E2E_PUBLIC_URL="http://localhost:$POCKET_E2E_PORT" POCKET_SIMULATOR_DEVICE="$POCKET_DEVICE" \
             POCKET_MAC_SCRIPT="$GITHUB_WORKSPACE/scripts/mac-local.sh" bun run e2e:harness > harness.log 2>&1 &
+          echo $! > harness.pid
           until curl -sf "http://127.0.0.1:$POCKET_E2E_PORT/health" > /dev/null; do sleep 1; done
           cd "$GITHUB_WORKSPACE/ios"
           scripts/mac-run.sh e2e "http://localhost:$POCKET_E2E_PORT" | tee e2e.log
@@ -42,7 +43,10 @@ jobs:
             apps/server/harness.log
       - name: Free the disk
         if: always()
-        working-directory: ios
         run: |
-          rm -rf build results
-          xcrun simctl shutdown "$POCKET_DEVICE" || true
+          [ -f apps/server/harness.pid ] && kill "$(cat apps/server/harness.pid)" 2>/dev/null || true
+          rm -rf ios/build ios/results
+          xcrun simctl shutdown "$POCKET_DEVICE" 2>/dev/null || true
+          xcrun simctl delete "$POCKET_DEVICE" 2>/dev/null || true
+          xcrun simctl delete unavailable || true
+          df -h /

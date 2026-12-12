@@ -49,16 +49,19 @@ const settings = Layer.unwrap(Effect.gen(function*() {
   const device = yield* Config.NonEmptyString("POCKET_SIMULATOR_DEVICE").pipe(Config.withDefault("pocket-e2e"))
   const directory = yield* fs.makeTempDirectoryScoped({ prefix: "pocket-e2e-" })
   const repository = path.resolve(import.meta.dir, "../../..")
+  const macScript = yield* Config.NonEmptyString("POCKET_MAC_SCRIPT").pipe(
+    Config.withDefault(path.join(repository, "scripts/mac.sh"))
+  )
   const config = ServerConfig.of({
     host: "0.0.0.0",
     port,
     databaseFile: path.join(directory, "pocket.sqlite"),
     mainAgent: agentId,
     mainConversation: Ids.ConversationId.make("6f1c3c2e-6b7a-4d2e-9a51-1d6f3c9b2a10"),
-    push: PushSettings.Simulator({ macScript: path.join(repository, "scripts/mac.sh"), bundleId: "com.shanekeulen.pocket", device })
+    push: PushSettings.Simulator({ macScript, bundleId: "com.shanekeulen.pocket", device })
   })
 
-  yield* Effect.logInfo("sth-pocket e2e harness").pipe(Effect.annotateLogs({ port, device, database: config.databaseFile }))
+  yield* Effect.logInfo("sth-pocket e2e harness").pipe(Effect.annotateLogs({ port, device, macScript, database: config.databaseFile }))
 
   return Layer.mergeAll(
     Layer.succeed(ServerConfig, config),
