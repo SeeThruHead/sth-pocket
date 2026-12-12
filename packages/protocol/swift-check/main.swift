@@ -5,6 +5,9 @@ struct Fixtures: Codable {
   let pushes: [PushPayload]
   let events: [ConversationEvent]
   let future: [Node]
+  let activities: [ActivityState]
+  let attributes: [PocketActivityAttributes]
+  let endings: [ActivityEndedLocally]
 }
 
 let input = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

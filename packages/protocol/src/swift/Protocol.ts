@@ -1,3 +1,4 @@
+import * as Activity from "../Activity.ts"
 import * as Conversation from "../Conversation.ts"
 import * as Patch from "../Patch.ts"
 import * as PhoneRpcs from "../PhoneRpcs.ts"
@@ -25,7 +26,13 @@ const phoneSchemas = [
   PhoneRpcs.MessageRequest,
   PhoneRpcs.DeviceRegistration,
   PhoneRpcs.ThreadsRequest,
-  Push.PushPayload
+  Push.PushPayload,
+  Activity.State,
+  Activity.Attributes,
+  PhoneRpcs.ActivityStartToken,
+  PhoneRpcs.ActivityUpdateToken,
+  PhoneRpcs.ActivityEndedLocally,
+  PhoneRpcs.ActivityEndAccepted
 ]
 
 export const outputPath = "ios/Shared/Protocol.generated.swift"

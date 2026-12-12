@@ -1,4 +1,5 @@
 import { Option, type SchemaAST } from "effect"
+import * as Activity from "../Activity.ts"
 import { schemaVersion } from "../ViewTree.ts"
 import { type Case, collect, Declaration, type Field, type EnumValue } from "./Declarations.ts"
 
@@ -26,6 +27,11 @@ const encodeField = (field: Field): string =>
     ? `try container.encodeIfPresent(${field.swift}, forKey: .${field.swift})`
     : `try container.encode(${field.swift}, forKey: .${field.swift})`
 
+const decodesNothing = (definition: {
+  readonly fields: ReadonlyArray<Field>
+  readonly decodeTag: ReadonlyArray<string>
+}): boolean => definition.fields.length === 0 && definition.decodeTag.length === 0
+
 const keyedCodable = (definition: {
   readonly name: string
   readonly fields: ReadonlyArray<Field>
@@ -40,7 +46,9 @@ const keyedCodable = (definition: {
     ]),
     "",
     ...block("init(from decoder: Decoder) throws", [
-      "let container = try decoder.container(keyedBy: CodingKeys.self)",
+      decodesNothing(definition)
+        ? "_ = try decoder.container(keyedBy: CodingKeys.self)"
+        : "let container = try decoder.container(keyedBy: CodingKeys.self)",
       ...definition.decodeTag,
       ...definition.fields.map(decodeField)
     ]),
@@ -104,13 +112,22 @@ const stringEnum = (declaration: { readonly name: string; readonly values: Reado
   ])
 ]
 
+const tagLines = (declaration: {
+  readonly tag: Option.Option<string>
+  readonly fields: ReadonlyArray<Field>
+}): ReadonlyArray<string> =>
+  Option.match(declaration.tag, {
+    onNone: () => [],
+    onSome: (tag) => (declaration.fields.length === 0 ? [`static let tag = "${tag}"`] : [`static let tag = "${tag}"`, ""])
+  })
+
 const struct = (declaration: {
   readonly name: string
   readonly tag: Option.Option<string>
   readonly fields: ReadonlyArray<Field>
 }): ReadonlyArray<string> => [
   ...block(`struct ${declaration.name}: Hashable, Sendable`, [
-    ...Option.match(declaration.tag, { onNone: () => [], onSome: (tag) => [`static let tag = "${tag}"`, ""] }),
+    ...tagLines(declaration),
     ...declaration.fields.map(storedProperty)
   ]),
   "",
@@ -217,7 +234,10 @@ const header: ReadonlyArray<string> = [
   "",
   "import Foundation",
   "",
-  ...block("enum PocketProtocol", [`static let schemaVersion = ${schemaVersion}`])
+  ...block("enum PocketProtocol", [
+    `static let schemaVersion = ${schemaVersion}`,
+    `static let activitySchemaVersion = ${Activity.schemaVersion}`
+  ])
 ]
 
 export const generate = (roots: ReadonlyArray<SchemaAST.AST>): string =>

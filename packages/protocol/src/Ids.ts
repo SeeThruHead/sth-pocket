@@ -84,3 +84,21 @@ export const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
   Schema.annotate({ identifier: "Revision" })
 )
 export type Revision = typeof Revision.Type
+
+export const ActivityId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)).pipe(
+  Schema.brand("ActivityId"),
+  Schema.annotate({ identifier: "ActivityId" })
+)
+export type ActivityId = typeof ActivityId.Type
+
+export const MapSnapshotRef = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)).pipe(
+  Schema.brand("MapSnapshotRef"),
+  Schema.annotate({ identifier: "MapSnapshotRef" })
+)
+export type MapSnapshotRef = typeof MapSnapshotRef.Type
+
+export const EpochSeconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+  Schema.brand("EpochSeconds"),
+  Schema.annotate({ identifier: "EpochSeconds" })
+)
+export type EpochSeconds = typeof EpochSeconds.Type

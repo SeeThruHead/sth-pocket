@@ -9,6 +9,8 @@ export const PocketPhoneRpcs = PhoneRpcs.PhoneRpcs.middleware(PhoneAuth)
 
 export const PocketAgentRpcs = AgentRpcs.AgentRpcs.middleware(AgentAuth)
 
+const activitiesNotServed = () => Effect.die("Live Activities are not served yet")
+
 const PhoneHandlers = PocketPhoneRpcs.toLayer(Effect.gen(function*() {
   const conversations = yield* Conversations
   const devices = yield* Devices
@@ -22,7 +24,10 @@ const PhoneHandlers = PocketPhoneRpcs.toLayer(Effect.gen(function*() {
     GetMessage: ({ messageId }) => conversations.messageById(messageId),
     RegisterDevice: devices.register,
     ListConversations: () => conversations.list,
-    ListThreads: ({ conversationId }) => conversations.threads(conversationId)
+    ListThreads: ({ conversationId }) => conversations.threads(conversationId),
+    RegisterActivityStartToken: activitiesNotServed,
+    RegisterActivityUpdateToken: activitiesNotServed,
+    ReportActivityEnded: activitiesNotServed
   })
 }))
 
@@ -65,7 +70,10 @@ const AgentHandlers = PocketAgentRpcs.toLayer(Effect.gen(function*() {
     Connect: connect,
     Acknowledge: acknowledge,
     SendAnswerPart: sendAnswerPart,
-    OpenMessage: openMessage
+    OpenMessage: openMessage,
+    StartActivity: activitiesNotServed,
+    UpdateActivity: activitiesNotServed,
+    EndActivity: activitiesNotServed
   })
 }))
 

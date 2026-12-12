@@ -72,7 +72,7 @@ const truncated =
     return `${points.slice(0, kept).join("")}${ellipsis}`
   }
 
-const alertText = (budget: number) => (text: string): string => truncated(budget)(text.toWellFormed())
+export const alertText = (budget: number) => (text: string): string => truncated(budget)(text.toWellFormed())
 
 const inlineStack = (stack: ViewTree.StackNode): Option.Option<ViewTree.Node> => {
   const children = Array.getSomes(stack.children.map(inlineNode))

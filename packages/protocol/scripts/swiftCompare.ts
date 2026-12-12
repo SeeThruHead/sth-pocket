@@ -17,6 +17,12 @@ const eventsAgree = Schema.toEquivalence(Fixtures.fields.events)
 
 const futureAgrees = Schema.toEquivalence(Fixtures.fields.future)
 
+const activitiesAgree = Schema.toEquivalence(Fixtures.fields.activities)
+
+const attributesAgree = Schema.toEquivalence(Fixtures.fields.attributes)
+
+const endingsAgree = Schema.toEquivalence(Fixtures.fields.endings)
+
 const readFixtures = Effect.fnUntraced(function* (path: string | undefined) {
   const fs = yield* FileSystem.FileSystem
   const file = yield* Effect.fromNullishOr(path)
@@ -35,9 +41,12 @@ const program = Effect.gen(function* () {
   if (!pushesAgree(sent.pushes, echoed.pushes)) return yield* new SwiftDisagrees({ part: "pushes" })
   if (!eventsAgree(sent.events, echoed.events)) return yield* new SwiftDisagrees({ part: "events" })
   if (!futureAgrees(understood, echoed.future)) return yield* new SwiftDisagrees({ part: "future components" })
+  if (!activitiesAgree(sent.activities, echoed.activities)) return yield* new SwiftDisagrees({ part: "activity states" })
+  if (!attributesAgree(sent.attributes, echoed.attributes)) return yield* new SwiftDisagrees({ part: "activity attributes" })
+  if (!endingsAgree(sent.endings, echoed.endings)) return yield* new SwiftDisagrees({ part: "local activity endings" })
 
   yield* Effect.log(
-    `Swift decoded and re-encoded ${sent.views.length} views, ${sent.pushes.length} pushes, ${sent.events.length} events and ${sent.future.length} unknown components unchanged`
+    `Swift decoded and re-encoded ${sent.views.length} views, ${sent.pushes.length} pushes, ${sent.events.length} events, ${sent.future.length} unknown components and ${sent.activities.length} activity states unchanged`
   )
 })
 

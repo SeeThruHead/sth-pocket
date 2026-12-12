@@ -8,7 +8,8 @@ import {
   TurnNotFound,
   UnknownAgent
 } from "./Conversation.ts"
-import { AgentId, ConversationId, DeliveryId, IdempotencyKey, MessageId, ThreadId, ViewId } from "./Ids.ts"
+import * as Activity from "./Activity.ts"
+import { ActivityId, AgentId, ConversationId, DeliveryId, IdempotencyKey, MessageId, ThreadId, ViewId } from "./Ids.ts"
 import { Interruption } from "./Push.ts"
 import { NonEmptyText, Text } from "./Text.ts"
 import { View } from "./ViewTree.ts"
@@ -45,6 +46,22 @@ export const MessageOpened = Schema.Struct({
   status: Acceptance
 }).annotate({ identifier: "MessageOpened" })
 
+export const StartActivity = Schema.Struct({ idempotencyKey: IdempotencyKey, activity: Activity.Start }).annotate({
+  identifier: "StartActivity"
+})
+
+export const UpdateActivity = Schema.Struct({ idempotencyKey: IdempotencyKey, activity: Activity.Update }).annotate({
+  identifier: "UpdateActivity"
+})
+
+export const EndActivity = Schema.Struct({ idempotencyKey: IdempotencyKey, activity: Activity.End }).annotate({
+  identifier: "EndActivity"
+})
+
+export const ActivityAccepted = Schema.Struct({ id: ActivityId, status: Acceptance }).annotate({
+  identifier: "ActivityAccepted"
+})
+
 export class AgentRpcs extends RpcGroup.make(
   Rpc.make("Connect", { payload: AgentHello, success: Delivery, error: UnknownAgent, stream: true }),
   Rpc.make("Acknowledge", { payload: DeliveryAck, error: UnknownAgent }),
@@ -57,5 +74,8 @@ export class AgentRpcs extends RpcGroup.make(
     payload: OutgoingMessage,
     success: MessageOpened,
     error: Schema.Union([ConversationNotFound, UnknownAgent])
-  })
+  }),
+  Rpc.make("StartActivity", { payload: StartActivity, success: ActivityAccepted }),
+  Rpc.make("UpdateActivity", { payload: UpdateActivity, success: ActivityAccepted, error: Activity.ActivityNotFound }),
+  Rpc.make("EndActivity", { payload: EndActivity, success: ActivityAccepted, error: Activity.ActivityNotFound })
 ) {}

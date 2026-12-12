@@ -4,6 +4,7 @@ import Foundation
 
 enum PocketProtocol {
   static let schemaVersion = 1
+  static let activitySchemaVersion = 1
 }
 
 struct PocketView: Hashable, Sendable {
@@ -3813,5 +3814,528 @@ extension PocketPush: Codable {
     try container.encode(messageId, forKey: .messageId)
     try container.encodeIfPresent(threadId, forKey: .threadId)
     try container.encodeIfPresent(inline, forKey: .inline)
+  }
+}
+
+indirect enum ActivityState: Hashable, Sendable {
+  case route(RouteActivityState)
+  case progress(ProgressActivityState)
+  case countdown(CountdownActivityState)
+  case unknown(UnknownActivityState)
+}
+
+extension ActivityState: Codable {
+  private enum TagKey: String, CodingKey { case _tag }
+
+  init(from decoder: Decoder) throws {
+    let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: ._tag)
+    switch tag {
+      case RouteActivityState.tag: self = .route(try RouteActivityState(from: decoder))
+      case ProgressActivityState.tag: self = .progress(try ProgressActivityState(from: decoder))
+      case CountdownActivityState.tag: self = .countdown(try CountdownActivityState(from: decoder))
+      default: self = .unknown(try UnknownActivityState(from: decoder))
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    switch self {
+      case let .route(value): try value.encode(to: encoder)
+      case let .progress(value): try value.encode(to: encoder)
+      case let .countdown(value): try value.encode(to: encoder)
+      case let .unknown(value): try value.encode(to: encoder)
+    }
+  }
+}
+
+struct UnknownActivityState: Hashable, Sendable {
+  let tag: String
+}
+
+extension UnknownActivityState: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    tag = try container.decode(String.self, forKey: ._tag)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(tag, forKey: ._tag)
+  }
+}
+
+struct RouteActivityState: Hashable, Sendable {
+  static let tag = "route"
+
+  let destination: RouteDestination
+  let mode: TravelMode
+  let remainingMetres: Double
+  let eta: EpochMillis
+  let progress: Double
+  let nextStep: String
+  let mapSnapshot: MapSnapshotRef?
+}
+
+extension RouteActivityState: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+    case destination
+    case mode
+    case remainingMetres
+    case eta
+    case progress
+    case nextStep
+    case mapSnapshot
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    destination = try container.decode(RouteDestination.self, forKey: .destination)
+    mode = try container.decode(TravelMode.self, forKey: .mode)
+    remainingMetres = try container.decode(Double.self, forKey: .remainingMetres)
+    eta = try container.decode(EpochMillis.self, forKey: .eta)
+    progress = try container.decode(Double.self, forKey: .progress)
+    nextStep = try container.decode(String.self, forKey: .nextStep)
+    mapSnapshot = try container.decodeIfPresent(MapSnapshotRef.self, forKey: .mapSnapshot)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(Self.tag, forKey: ._tag)
+    try container.encode(destination, forKey: .destination)
+    try container.encode(mode, forKey: .mode)
+    try container.encode(remainingMetres, forKey: .remainingMetres)
+    try container.encode(eta, forKey: .eta)
+    try container.encode(progress, forKey: .progress)
+    try container.encode(nextStep, forKey: .nextStep)
+    try container.encodeIfPresent(mapSnapshot, forKey: .mapSnapshot)
+  }
+}
+
+struct RouteDestination: Hashable, Sendable {
+  let name: String
+  let at: Coordinate
+}
+
+extension RouteDestination: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case name
+    case at
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    name = try container.decode(String.self, forKey: .name)
+    at = try container.decode(Coordinate.self, forKey: .at)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(name, forKey: .name)
+    try container.encode(at, forKey: .at)
+  }
+}
+
+struct MapSnapshotRef: RawRepresentable, Codable, Hashable, Sendable {
+  let rawValue: String
+
+  init(rawValue: String) { self.rawValue = rawValue }
+
+  init(_ rawValue: String) { self.rawValue = rawValue }
+
+  init(from decoder: Decoder) throws {
+    rawValue = try decoder.singleValueContainer().decode(String.self)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+struct ProgressActivityState: Hashable, Sendable {
+  static let tag = "progress"
+
+  let title: String
+  let subtitle: String
+  let progress: ProgressCompletion
+  let step: String
+  let status: ActivityStatus
+  let eta: EpochMillis?
+}
+
+extension ProgressActivityState: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+    case title
+    case subtitle
+    case progress
+    case step
+    case status
+    case eta
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decode(String.self, forKey: .title)
+    subtitle = try container.decode(String.self, forKey: .subtitle)
+    progress = try container.decode(ProgressCompletion.self, forKey: .progress)
+    step = try container.decode(String.self, forKey: .step)
+    status = try container.decode(ActivityStatus.self, forKey: .status)
+    eta = try container.decodeIfPresent(EpochMillis.self, forKey: .eta)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(Self.tag, forKey: ._tag)
+    try container.encode(title, forKey: .title)
+    try container.encode(subtitle, forKey: .subtitle)
+    try container.encode(progress, forKey: .progress)
+    try container.encode(step, forKey: .step)
+    try container.encode(status, forKey: .status)
+    try container.encodeIfPresent(eta, forKey: .eta)
+  }
+}
+
+indirect enum ProgressCompletion: Hashable, Sendable {
+  case fraction(KnownProgress)
+  case indeterminate(IndeterminateProgress)
+  case unknown(UnknownProgressCompletion)
+}
+
+extension ProgressCompletion: Codable {
+  private enum TagKey: String, CodingKey { case _tag }
+
+  init(from decoder: Decoder) throws {
+    let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: ._tag)
+    switch tag {
+      case KnownProgress.tag: self = .fraction(try KnownProgress(from: decoder))
+      case IndeterminateProgress.tag: self = .indeterminate(try IndeterminateProgress(from: decoder))
+      default: self = .unknown(try UnknownProgressCompletion(from: decoder))
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    switch self {
+      case let .fraction(value): try value.encode(to: encoder)
+      case let .indeterminate(value): try value.encode(to: encoder)
+      case let .unknown(value): try value.encode(to: encoder)
+    }
+  }
+}
+
+struct UnknownProgressCompletion: Hashable, Sendable {
+  let tag: String
+}
+
+extension UnknownProgressCompletion: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    tag = try container.decode(String.self, forKey: ._tag)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(tag, forKey: ._tag)
+  }
+}
+
+struct KnownProgress: Hashable, Sendable {
+  static let tag = "fraction"
+
+  let value: Double
+}
+
+extension KnownProgress: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+    case value
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    value = try container.decode(Double.self, forKey: .value)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(Self.tag, forKey: ._tag)
+    try container.encode(value, forKey: .value)
+  }
+}
+
+struct IndeterminateProgress: Hashable, Sendable {
+  static let tag = "indeterminate"
+}
+
+extension IndeterminateProgress: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+  }
+
+  init(from decoder: Decoder) throws {
+    _ = try decoder.container(keyedBy: CodingKeys.self)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(Self.tag, forKey: ._tag)
+  }
+}
+
+enum ActivityStatus: Hashable, Sendable {
+  case running
+  case done
+  case failed
+  case unknown(String)
+
+  init(rawValue: String) {
+    switch rawValue {
+      case "running": self = .running
+      case "done": self = .done
+      case "failed": self = .failed
+      default: self = .unknown(rawValue)
+    }
+  }
+
+  var rawValue: String {
+    switch self {
+      case .running: return "running"
+      case .done: return "done"
+      case .failed: return "failed"
+      case let .unknown(rawValue): return rawValue
+    }
+  }
+}
+
+extension ActivityStatus: Codable {
+  init(from decoder: Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+struct CountdownActivityState: Hashable, Sendable {
+  static let tag = "countdown"
+
+  let title: String
+  let target: EpochMillis
+}
+
+extension CountdownActivityState: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case _tag
+    case title
+    case target
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decode(String.self, forKey: .title)
+    target = try container.decode(EpochMillis.self, forKey: .target)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(Self.tag, forKey: ._tag)
+    try container.encode(title, forKey: .title)
+    try container.encode(target, forKey: .target)
+  }
+}
+
+struct PocketActivityAttributes: Hashable, Sendable {
+  let schemaVersion: Int
+  let id: ActivityId
+  let title: String
+}
+
+extension PocketActivityAttributes: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case schemaVersion
+    case id
+    case title
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+    id = try container.decode(ActivityId.self, forKey: .id)
+    title = try container.decode(String.self, forKey: .title)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(schemaVersion, forKey: .schemaVersion)
+    try container.encode(id, forKey: .id)
+    try container.encode(title, forKey: .title)
+  }
+}
+
+struct ActivityId: RawRepresentable, Codable, Hashable, Sendable {
+  let rawValue: String
+
+  init(rawValue: String) { self.rawValue = rawValue }
+
+  init(_ rawValue: String) { self.rawValue = rawValue }
+
+  init(from decoder: Decoder) throws {
+    rawValue = try decoder.singleValueContainer().decode(String.self)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+struct ActivityStartToken: Hashable, Sendable {
+  let deviceId: DeviceId
+  let token: String
+}
+
+extension ActivityStartToken: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case deviceId
+    case token
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    deviceId = try container.decode(DeviceId.self, forKey: .deviceId)
+    token = try container.decode(String.self, forKey: .token)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(deviceId, forKey: .deviceId)
+    try container.encode(token, forKey: .token)
+  }
+}
+
+struct ActivityUpdateToken: Hashable, Sendable {
+  let deviceId: DeviceId
+  let activityId: ActivityId
+  let token: String
+}
+
+extension ActivityUpdateToken: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case deviceId
+    case activityId
+    case token
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    deviceId = try container.decode(DeviceId.self, forKey: .deviceId)
+    activityId = try container.decode(ActivityId.self, forKey: .activityId)
+    token = try container.decode(String.self, forKey: .token)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(deviceId, forKey: .deviceId)
+    try container.encode(activityId, forKey: .activityId)
+    try container.encode(token, forKey: .token)
+  }
+}
+
+struct ActivityEndedLocally: Hashable, Sendable {
+  let idempotencyKey: IdempotencyKey
+  let activityId: ActivityId
+  let reason: ActivityEndReason
+  let state: ActivityState
+  let endedAt: EpochMillis
+}
+
+extension ActivityEndedLocally: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case idempotencyKey
+    case activityId
+    case reason
+    case state
+    case endedAt
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    idempotencyKey = try container.decode(IdempotencyKey.self, forKey: .idempotencyKey)
+    activityId = try container.decode(ActivityId.self, forKey: .activityId)
+    reason = try container.decode(ActivityEndReason.self, forKey: .reason)
+    state = try container.decode(ActivityState.self, forKey: .state)
+    endedAt = try container.decode(EpochMillis.self, forKey: .endedAt)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(idempotencyKey, forKey: .idempotencyKey)
+    try container.encode(activityId, forKey: .activityId)
+    try container.encode(reason, forKey: .reason)
+    try container.encode(state, forKey: .state)
+    try container.encode(endedAt, forKey: .endedAt)
+  }
+}
+
+enum ActivityEndReason: Hashable, Sendable {
+  case arrived
+  case dismissed
+  case unknown(String)
+
+  init(rawValue: String) {
+    switch rawValue {
+      case "arrived": self = .arrived
+      case "dismissed": self = .dismissed
+      default: self = .unknown(rawValue)
+    }
+  }
+
+  var rawValue: String {
+    switch self {
+      case .arrived: return "arrived"
+      case .dismissed: return "dismissed"
+      case let .unknown(rawValue): return rawValue
+    }
+  }
+}
+
+extension ActivityEndReason: Codable {
+  init(from decoder: Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+struct ActivityEndAccepted: Hashable, Sendable {
+  let status: Acceptance
+}
+
+extension ActivityEndAccepted: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case status
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    status = try container.decode(Acceptance.self, forKey: .status)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(status, forKey: .status)
   }
 }

@@ -18,10 +18,14 @@ The product is three things on the phone, all fed by push:
 
 ```json
 { "key": "uuid", "notify": { "title": "...", "body": "...", "view": { }, "priority": "active", "replyable": true } }
-{ "key": "uuid", "activity": { "id": "trip-colosseum", "start": { "kind": "route", "title": "To the Colosseum", "state": { } } } }
-{ "key": "uuid", "activity": { "id": "trip-colosseum", "update": { "state": { } } } }
-{ "key": "uuid", "activity": { "id": "trip-colosseum", "end": { "state": { }, "dismiss": "after-4h" } } }
+{ "key": "uuid", "activity": { "id": "trip-colosseum", "start": { "title": "To the Colosseum", "state": { "_tag": "route" } } } }
+{ "key": "uuid", "activity": { "id": "trip-colosseum", "update": { "state": { "_tag": "route" } } } }
+{ "key": "uuid", "activity": { "id": "trip-colosseum", "end": { "state": { "_tag": "route" }, "dismiss": "after-4h" } } }
 ```
+
+The kind is the state's `_tag`, so a start can't name one kind and carry another's state. `start` and `update` take
+an optional `staleAt` (epoch ms); `dismiss` is `immediate`, `default` (the same as leaving it out) or `after-<n>m` /
+`after-<n>h`, at most four hours. The schemas are `PushApi.Body` and `Activity.*` in packages/protocol.
 
 Activity ids are chosen by the sender, so an update or end needs no server lookup. The server keeps the activity's
 last state, its stale date, and the device's push-to-start and per-activity update tokens.
