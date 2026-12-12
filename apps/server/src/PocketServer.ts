@@ -23,8 +23,11 @@ export const PocketServices = Conversations.layer.pipe(Layer.provideMerge(stores
 
 const rpc = Layer.mergeAll(Handlers, PhoneAuth.layer, AgentAuth.layer, RpcSerialization.layerJson)
 
-export const PocketServer = HttpRouter.serve(Routes, { disableLogger: true }).pipe(
-  Layer.merge(PushWorker),
-  Layer.provide(rpc),
-  Layer.provideMerge(PocketServices)
-)
+export const pocketServerWith = <E, R>(extraRoutes: Layer.Layer<never, E, R>) =>
+  HttpRouter.serve(Layer.merge(Routes, extraRoutes), { disableLogger: true }).pipe(
+    Layer.merge(PushWorker),
+    Layer.provide(rpc),
+    Layer.provideMerge(PocketServices)
+  )
+
+export const PocketServer = pocketServerWith(Layer.empty)

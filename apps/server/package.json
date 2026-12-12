@@ -7,8 +7,9 @@
     "token:new": "bun run src/cli/token.ts",
     "send": "bun run src/cli/send.ts",
     "ask": "bun run src/cli/ask.ts",
+    "e2e:harness": "bun run e2e/harness.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json",
-    "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../oxlintrc.json src test",
+    "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../oxlintrc.json src test e2e",
     "test": "bun --bun vitest run"
   },
   "dependencies": {
