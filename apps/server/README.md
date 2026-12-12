@@ -36,3 +36,59 @@ Environment=POCKET_VOICE_ROUTE=<the route's name in sth-fold>
 ```
 
 then `systemctl --user daemon-reload && systemctl --user restart sth-pocket-server`.
+
+## The push surface
+
+Any agent or tool with an agent token (`bun run token:new agent <name>`) can put things on the phone. The contract
+is docs/push-surface.md.
+
+- `POST /v1/push` with `Authorization: Bearer <agent token>` and a `PushApi.Body`: `{ key, notify }` or
+  `{ key, activity: { id, start | update | end } }`. The key is a UUID kept durably: a repeat answers with the
+  first result (`status: "duplicate"`) and pushes nothing. It answers 200 with `PushApi.Accepted`, 400 for a body
+  that does not decode, 401 without a valid agent token and 404 with `{ "_tag": "ActivityNotFound", "id" }` for an
+  update or end of an activity that is unknown, already ended or started by another sender.
+- `notify.replyTo` is a webhook. Each reply to that message is POSTed there as `Conversation.Reply` JSON with an
+  `Idempotency-Key` header (the reply's key), retried with the outbox's backoff until a 2xx. Replies still go to
+  the sender's agent socket as well.
+- Live Activities: each change is pushed with `LiveActivityPush.build`. With `POCKET_PUSHER=apns` it goes to the
+  phone's push-to-start token (start) or the activity's update tokens (update, end), push type `liveactivity`,
+  topic `<POCKET_APNS_TOPIC>.push-type.liveactivity`. With `simulator` it goes through
+  `xcrun simctl push <device> <bundle>.push-type.liveactivity` on the Mac mini (12 Dec 2026, iOS 26.5
+  simulator, Xcode 26.6: simctl accepts the payload and says "Notification sent"; whether an activity appears
+  depends on the installed build having the widget extension). Every change also goes to the phone's
+  `SubscribeActivities` stream, which opens with a start for each live activity, so the app can start and
+  update activities itself while there is no paid team. When the phone reports an activity ended (arrived or
+  dismissed), the sender gets an `activityEnded` delivery on its agent stream.
+
+### The pocket CLI
+
+`apps/cli`, built with `bun run build` into `apps/cli/dist/pocket`:
+
+```sh
+pocket push "Plex is down" --body "Exited 3 minutes ago" --priority time-sensitive
+pocket push "Ship it?" --reply-to https://example.test/hook
+pocket activity start deploy-42 --kind progress --title "Deploy sth-encode" --progress 0.1 --step build --eta +10m
+pocket activity update deploy-42 --progress 0.6 --step test
+pocket activity end deploy-42 --dismiss after-15m
+pocket activity start pizza --kind countdown --title "Pizza" --target +25m
+pocket activity start trip --state route.json
+```
+
+It reads `POCKET_URL` and `POCKET_TOKEN` (or `POCKET_AGENT_TOKEN`), else `~/.config/sth-pocket/cli.json`
+(`{ "url": "http://sthdev:8795", "token": "pocket_agent_..." }`, mode 600 or it refuses). Each call mints its own
+key unless `--key` is given. An update or end starts from the last state the CLI sent for that id (kept in
+`~/.local/state/sth-pocket/activities`), so only the changed flags are needed.
+
+### MCP server (for the homelab MCP router)
+
+What the router needs to mount it:
+
+- Name: `pocket`
+- URL: `http://<STHDEV address>:8795/mcp` (Streamable HTTP; protocols 2026-07-28 stateless, and 2025-11-25,
+  2025-06-18 and 2025-03-26 with sessions)
+- Auth: `Authorization: Bearer <agent token>`. Mint one for the router on STHDEV with
+  `cd apps/server && bun run token:new agent mcp-router` and store it in OpenBao; without it `/mcp` answers 401.
+- Tools: `push_notify`, `activity_start`, `activity_update`, `activity_end`. Their inputs are the protocol's
+  `PushApi.Notify` and `Activity.StartFields`, `UpdateFields`, `EndFields` with an `id`, plus an optional `key`
+  that makes a retry safe. Activities started through the router belong to the `mcp-router` sender, so only
+  router calls can update or end them.
