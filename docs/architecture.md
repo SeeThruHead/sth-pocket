@@ -36,9 +36,9 @@ Repo layout (Bun workspaces):
   assistant, with the transcript and audio link; notes on any other route are left alone. Its
   idempotency key is a name-based UUID of the note's own id, so a note seen again is a duplicate. Only notes
   recorded after the server first followed are taken (`voice_following`). sth-fold is unchanged.
-- `apps/assistant`: the always-on assistant. Claude Agent SDK (Opus) with the sth-mcp router, MuninnDB and code
-  mode, connected to the pocket server as an agent: it receives Shane's turns and streams back answers (text
-  deltas, tool-call cards, views).
+- The always-on assistant (Claude Agent SDK) lives in its own repo, sth/assistant. It connects to the pocket server
+  as an agent like any other and depends on the published `@sth-pocket/protocol`. See docs/push-surface.md for
+  what sth-pocket is now: a push surface for any agent or tool.
 - `ios/`: the app (xcodegen). Chat with topic threads, streaming answers, tool-call cards, the component
   renderer, notification service and content extensions, a pure reducer store, a durable on-device outbox.
 

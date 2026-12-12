@@ -6,7 +6,8 @@ A push surface for Shane's phone: any agent or tool puts a rich notification or 
 - docs/architecture.md: how the pieces fit
 - apps/server/README.md: running the server
 
-apps/assistant (the always-on assistant) is moving to its own project.
+The always-on assistant lives in its own repo, sth/assistant. It is one of the agents that push here, and
+`scripts/install-services.sh` mints its agent token into `~/.config/sth-pocket/assistant-token` when missing.
 
 ## Packages
 
