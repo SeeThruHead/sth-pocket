@@ -31,8 +31,9 @@ Repo layout (Bun workspaces):
   topic threads in SQLite as an event log; outbox with idempotency keys for everything that leaves (pushes,
   answers to agents); push through APNs when a key exists, else `xcrun simctl push` in dev, else Pushover.
 - Ring voice notes: the server follows sth-fold's voice app (its `list` action, read through the MCP router's
-  REST call every 15 seconds; `POCKET_VOICE_NOTES=router`). A note routed to chief-of-staff becomes Shane's
-  turn in the main conversation, addressed to the assistant, with the transcript and audio link. Its
+  REST call every 15 seconds; `POCKET_VOICE_NOTES=router`). A note whose `route` is the one named by
+  `POCKET_VOICE_ROUTE` (required, no default) becomes Shane's turn in the main conversation, addressed to the
+  assistant, with the transcript and audio link; notes on any other route are left alone. Its
   idempotency key is a name-based UUID of the note's own id, so a note seen again is a duplicate. Only notes
   recorded after the server first followed are taken (`voice_following`). sth-fold is unchanged.
 - `apps/assistant`: the always-on assistant. Claude Agent SDK (Opus) with the sth-mcp router, MuninnDB and code

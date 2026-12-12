@@ -8,7 +8,7 @@ See docs/spikes.md for the spike phase and docs/architecture.md for how the piec
 
 - `packages/protocol` the RPC groups (`PhoneRpcs`, `AgentRpcs`) and schemas; `bun run gen:swift` writes
   `ios/Shared/Protocol.generated.swift` from them, and a test fails when the two drift.
-- `apps/server` the pocket server (port 8795): conversations, outbox, pushes.
+- `apps/server` the pocket server (port 8795): conversations, outbox, pushes (see its README).
 - `apps/assistant` the always-on assistant, an agent on the server (see its README).
 - `ios` the app, its notification extensions and the UI tests, built on the Mac mini through `scripts/mac.sh`.
 

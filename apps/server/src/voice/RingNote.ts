@@ -1,29 +1,31 @@
 import { Conversation, Ids } from "@sth-pocket/protocol"
 import { Option, Schema } from "effect"
 
+export const VoiceRoute = Schema.NonEmptyString.pipe(Schema.brand("VoiceRoute"))
+export type VoiceRoute = typeof VoiceRoute.Type
+
 export const RingNote = Schema.Struct({
   delivery: Schema.NonEmptyString,
   recordedAt: Schema.Int,
   test: Schema.Boolean,
   transcript: Schema.String,
-  status: Schema.String,
+  route: Schema.String,
   audio: Schema.String
 })
 export type RingNote = typeof RingNote.Type
 
 export const RecentNotes = Schema.fromJsonString(Schema.Struct({ recordings: Schema.Array(RingNote) }))
 
-const statusesForTheAssistant: ReadonlyArray<string> = ["sending", "delivered"]
-
 const rehearsalPrefix = "agent-test-"
 
 const isRehearsal = (note: RingNote) => note.test || note.delivery.startsWith(rehearsalPrefix)
 
-export const isForTheAssistant = (since: number) => (note: RingNote): boolean => {
+export const isForTheAssistant = (following: { readonly route: VoiceRoute; readonly since: number }) =>
+(note: RingNote): boolean => {
   if (isRehearsal(note)) return false
-  if (note.recordedAt < since) return false
+  if (note.recordedAt < following.since) return false
 
-  return statusesForTheAssistant.includes(note.status)
+  return note.route === following.route
 }
 
 export const idempotencyName = (note: RingNote) => `ring-voice-note:${note.delivery}`
