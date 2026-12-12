@@ -17,7 +17,7 @@ const Metres = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const Title = NonEmptyText.check(Schema.isMaxLength(64))
 
-export const TravelMode = Schema.Literals(["walk", "transit", "drive"]).annotate({ identifier: "TravelMode" })
+export const TravelMode = Schema.Literals(["walk", "transit", "drive"]).annotate({ identifier: "RouteTravelMode" })
 export type TravelMode = typeof TravelMode.Type
 
 export const Destination = Schema.Struct({ name: NonEmptyText, at: Coordinate }).annotate({
@@ -167,6 +167,9 @@ export type End = typeof End.Type
 
 export const Change = Schema.Union([Start, Update, End]).annotate({ identifier: "ActivityChange" })
 export type Change = typeof Change.Type
+
+export const EndReason = Schema.Literals(["arrived", "dismissed"]).annotate({ identifier: "ActivityEndReason" })
+export type EndReason = typeof EndReason.Type
 
 export class ActivityNotFound extends Schema.TaggedError<ActivityNotFound, { readonly brand: unique symbol }>()(
   "ActivityNotFound",

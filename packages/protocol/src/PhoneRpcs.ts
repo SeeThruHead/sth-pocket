@@ -73,7 +73,9 @@ export const ActivityUpdateToken = Schema.Struct({
   token: PushToken
 }).annotate({ identifier: "ActivityUpdateToken" })
 
-export const LocalEndReason = Schema.Literals(["arrived", "dismissed"]).annotate({ identifier: "ActivityEndReason" })
+export const LocalEndReason = Activity.EndReason
+
+export const ActivitiesRequest = Schema.Struct({ deviceId: DeviceId }).annotate({ identifier: "ActivitiesRequest" })
 
 export const ActivityEndedLocally = Schema.Struct({
   idempotencyKey: IdempotencyKey,
@@ -110,6 +112,7 @@ export class PhoneRpcs extends RpcGroup.make(
   Rpc.make("RegisterDevice", { payload: DeviceRegistration }),
   Rpc.make("ListConversations", { success: Schema.Array(Conversation) }),
   Rpc.make("ListThreads", { payload: ThreadsRequest, success: Schema.Array(Thread), error: ConversationNotFound }),
+  Rpc.make("SubscribeActivities", { payload: ActivitiesRequest, success: Activity.Change, stream: true }),
   Rpc.make("RegisterActivityStartToken", { payload: ActivityStartToken }),
   Rpc.make("RegisterActivityUpdateToken", { payload: ActivityUpdateToken, error: Activity.ActivityNotFound }),
   Rpc.make("ReportActivityEnded", {

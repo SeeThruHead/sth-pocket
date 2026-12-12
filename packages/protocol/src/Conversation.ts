@@ -1,5 +1,7 @@
 import { Schema } from "effect"
+import * as Activity from "./Activity.ts"
 import {
+  ActivityId,
   AgentId,
   ConversationId,
   DeliveryId,
@@ -222,7 +224,15 @@ export const ToolDecisionDelivery = Schema.TaggedStruct("toolDecision", {
   threadId: Schema.optionalKey(ThreadId)
 }).annotate({ identifier: "ToolDecisionDelivery" })
 
-export const Delivery = Schema.Union([TurnDelivery, ReplyDelivery, ToolDecisionDelivery]).annotate({
+export const ActivityEndedDelivery = Schema.TaggedStruct("activityEnded", {
+  deliveryId: DeliveryId,
+  activityId: ActivityId,
+  reason: Activity.EndReason,
+  state: Activity.State,
+  endedAt: EpochMillis
+}).annotate({ identifier: "ActivityEndedDelivery" })
+
+export const Delivery = Schema.Union([TurnDelivery, ReplyDelivery, ToolDecisionDelivery, ActivityEndedDelivery]).annotate({
   identifier: "AgentDelivery"
 })
 export type Delivery = typeof Delivery.Type

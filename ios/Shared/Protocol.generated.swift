@@ -3871,7 +3871,7 @@ struct RouteActivityState: Hashable, Sendable {
   static let tag = "route"
 
   let destination: RouteDestination
-  let mode: TravelMode
+  let mode: RouteTravelMode
   let remainingMetres: Double
   let eta: EpochMillis
   let progress: Double
@@ -3894,7 +3894,7 @@ extension RouteActivityState: Codable {
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     destination = try container.decode(RouteDestination.self, forKey: .destination)
-    mode = try container.decode(TravelMode.self, forKey: .mode)
+    mode = try container.decode(RouteTravelMode.self, forKey: .mode)
     remainingMetres = try container.decode(Double.self, forKey: .remainingMetres)
     eta = try container.decode(EpochMillis.self, forKey: .eta)
     progress = try container.decode(Double.self, forKey: .progress)
@@ -3936,6 +3936,42 @@ extension RouteDestination: Codable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(name, forKey: .name)
     try container.encode(at, forKey: .at)
+  }
+}
+
+enum RouteTravelMode: Hashable, Sendable {
+  case walk
+  case transit
+  case drive
+  case unknown(String)
+
+  init(rawValue: String) {
+    switch rawValue {
+      case "walk": self = .walk
+      case "transit": self = .transit
+      case "drive": self = .drive
+      default: self = .unknown(rawValue)
+    }
+  }
+
+  var rawValue: String {
+    switch self {
+      case .walk: return "walk"
+      case .transit: return "transit"
+      case .drive: return "drive"
+      case let .unknown(rawValue): return rawValue
+    }
+  }
+}
+
+extension RouteTravelMode: Codable {
+  init(from decoder: Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
   }
 }
 
