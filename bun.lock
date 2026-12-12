@@ -41,6 +41,21 @@
         "vitest": "5.0.5",
       },
     },
+    "packages/views": {
+      "name": "@sth-pocket/views",
+      "dependencies": {
+        "@sth-pocket/protocol": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.67.7",
+        "@effect/vitest": "4.2.0",
+        "@types/bun": "1.4.3",
+        "oxlint": "1.91.0",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
   },
   "overrides": {
     "@effect/vitest": "4.2.0",
@@ -184,6 +199,8 @@
     "@sth-pocket/assistant": ["@sth-pocket/assistant@workspace:apps/assistant"],
 
     "@sth-pocket/protocol": ["@sth-pocket/protocol@workspace:packages/protocol"],
+
+    "@sth-pocket/views": ["@sth-pocket/views@workspace:packages/views"],
 
     "@types/bun": ["@types/bun@1.4.3", "", { "dependencies": { "bun-types": "1.4.3" } }, "sha512-N67Pqy8JXbAY/j0tNraS3V5mubGvc6rrrNDmDCtZLlFzccbUJPDb0tvgUBC5q4m8ybkP93Jcn1QB+RYQ6PvBhw=="],
 

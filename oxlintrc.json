@@ -183,5 +183,13 @@
     "effecttsgo/unstable-api-usage": "off",
     "effecttsgo/yield-in-call-argument": "error",
     "effecttsgo/match-to-result-or-option": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["**/views/src/Pocket.ts"],
+      "rules": {
+        "typescript/consistent-type-definitions": "off"
+      }
+    }
+  ]
 }
