@@ -26,6 +26,23 @@
         "vitest": "^5",
       },
     },
+    "apps/server": {
+      "name": "@sth-pocket/server",
+      "dependencies": {
+        "@effect/platform-bun": "4.2.0",
+        "@effect/sql-sqlite-bun": "4.2.0",
+        "@sth-pocket/protocol": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.67.7",
+        "@effect/vitest": "4.2.0",
+        "@types/bun": "1.4.3",
+        "oxlint": "1.91.0",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
     "packages/protocol": {
       "name": "@sth-pocket/protocol",
       "dependencies": {
@@ -199,6 +216,8 @@
     "@sth-pocket/assistant": ["@sth-pocket/assistant@workspace:apps/assistant"],
 
     "@sth-pocket/protocol": ["@sth-pocket/protocol@workspace:packages/protocol"],
+
+    "@sth-pocket/server": ["@sth-pocket/server@workspace:apps/server"],
 
     "@sth-pocket/views": ["@sth-pocket/views@workspace:packages/views"],
 
