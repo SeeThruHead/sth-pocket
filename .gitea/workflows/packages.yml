@@ -1,0 +1,42 @@
+name: packages
+on:
+  push:
+    tags:
+      - "packages-v*"
+
+jobs:
+  publish:
+    runs-on: sthdev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Tag matches both package versions
+        run: |
+          tag_version="${GITHUB_REF_NAME#packages-v}"
+          protocol_version="$(bun --print 'require("./packages/protocol/package.json").version')"
+          views_version="$(bun --print 'require("./packages/views/package.json").version')"
+          test "$tag_version" = "$protocol_version"
+          test "$tag_version" = "$views_version"
+      - name: Typecheck, lint, test
+        run: |
+          heavy bun run typecheck
+          heavy bun run lint
+          heavy bun run test
+      - name: Build and pack
+        run: |
+          bun run --filter @sth-pocket/protocol build
+          bun run --filter @sth-pocket/views build
+          mkdir -p "$RUNNER_TEMP/packages"
+          (cd packages/protocol && bun pm pack --destination "$RUNNER_TEMP/packages")
+          (cd packages/views && bun pm pack --destination "$RUNNER_TEMP/packages")
+      - name: Publish
+        env:
+          GITEA_NPM_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          umask 077
+          printf '//gitea.sthloc.vip/api/packages/sth/npm/:_authToken=${GITEA_NPM_TOKEN}\n' > .npmrc
+          printf '{"name":"publish-scratch","private":true}\n' > package.json
+          bun publish ./sth-pocket-protocol-*.tgz --registry https://gitea.sthloc.vip/api/packages/sth/npm/
+          bun publish ./sth-pocket-views-*.tgz --registry https://gitea.sthloc.vip/api/packages/sth/npm/

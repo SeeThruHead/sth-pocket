@@ -1,12 +1,34 @@
 {
   "name": "@sth-pocket/protocol",
-  "private": true,
+  "version": "0.1.0",
+  "description": "sth-pocket's wire protocol: Effect Schemas and RPC groups shared by the server, agents and view hosts",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://gitea.sthloc.vip/sth/sth-pocket.git",
+    "directory": "packages/protocol"
+  },
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./*": "./src/*.ts"
+    ".": {
+      "bun": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./*": {
+      "bun": "./src/*.ts",
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    }
+  },
+  "files": ["dist", "src", "!src/swift"],
+  "publishConfig": {
+    "registry": "https://gitea.sthloc.vip/api/packages/sth/npm/"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "bun run build",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json",
     "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../oxlintrc.json src scripts test",
     "test": "bun --bun vitest run",
