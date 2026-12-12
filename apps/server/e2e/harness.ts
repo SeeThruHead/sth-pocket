@@ -2,7 +2,7 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Ids } from "@sth-pocket/protocol"
 import { Config, Effect, FileSystem, Layer, Path, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { HttpRouter, HttpServerResponse } from "effect/http"
+import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
 import { PushSettings, ServerConfig } from "../src/config/ServerConfig.ts"
 import { pocketServerWith } from "../src/PocketServer.ts"
 import { Pusher } from "../src/push/Pusher.ts"
@@ -63,7 +63,8 @@ const settings = Layer.unwrap(Effect.gen(function*() {
   return Layer.mergeAll(
     Layer.succeed(ServerConfig, config),
     databaseLayer(config.databaseFile),
-    BunHttpServer.layer({ port, hostname: config.host, gracefulShutdownTimeout: "1 second" })
+    BunHttpServer.layer({ port, hostname: config.host, gracefulShutdownTimeout: "1 second" }),
+    FetchHttpClient.layer
   ).pipe(Layer.provideMerge(Pusher.layer.pipe(Layer.provide(Layer.succeed(ServerConfig, config)))))
 }))
 
