@@ -1,0 +1,101 @@
+name: PocketA
+options:
+  bundleIdPrefix: com.shanekeulen.pocket
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  PocketA:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+    dependencies:
+      - target: NotificationService
+      - target: NotificationContent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.ajsontree
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket A
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+    info:
+      path: App/Info.plist
+      properties:
+        UIBackgroundModes: [remote-notification]
+        LSApplicationQueriesSchemes: [comgooglemaps]
+        NSLocationWhenInUseUsageDescription: Answers use where you are for distances and open-now.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.ajsontree.service
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket A Service
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+  NotificationContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationContent
+      - path: Shared
+    dependencies:
+      - sdk: UserNotificationsUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.ajsontree.content
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket A Content
+    info:
+      path: NotificationContent/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
+          NSExtensionAttributes:
+            UNNotificationExtensionCategory: [POCKET_DECISION]
+            UNNotificationExtensionInitialContentSizeRatio: 0.8
+            UNNotificationExtensionDefaultContentHidden: true
+            UNNotificationExtensionUserInteractionEnabled: true
+  PocketAUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: PocketA
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.ajsontree.uitests
+        TEST_TARGET_NAME: PocketA
+schemes:
+  PocketA:
+    build:
+      targets:
+        PocketA: all
+    test:
+      targets:
+        - PocketAUITests

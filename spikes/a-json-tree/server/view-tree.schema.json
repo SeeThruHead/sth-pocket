@@ -1,0 +1,1197 @@
+{
+  "dialect": "draft-2020-12",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number",
+        "enum": [
+          1
+        ]
+      },
+      "messageId": {
+        "type": "string"
+      },
+      "revision": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "root": {
+        "$ref": "#/$defs/Union_"
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "messageId",
+      "revision",
+      "title",
+      "summary",
+      "root"
+    ],
+    "additionalProperties": true
+  },
+  "definitions": {
+    "Union_": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "stack"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "axis": {
+              "type": "string",
+              "enum": [
+                "vertical",
+                "horizontal"
+              ]
+            },
+            "spacing": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Union_"
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "axis",
+            "spacing",
+            "children"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "text"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "text": {
+              "type": "string"
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "title",
+                "headline",
+                "body",
+                "caption"
+              ]
+            },
+            "tint": {
+              "type": "string",
+              "enum": [
+                "amber",
+                "green",
+                "red",
+                "blue",
+                "gray"
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "text",
+            "style"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "markdown"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "markdown": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "markdown"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "chip"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "label": {
+              "type": "string"
+            },
+            "tint": {
+              "type": "string",
+              "enum": [
+                "amber",
+                "green",
+                "red",
+                "blue",
+                "gray"
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "label",
+            "tint"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "keyvalue"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "rows"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "image"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "url": {
+              "type": "string"
+            },
+            "alt": {
+              "type": "string"
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "url",
+            "alt",
+            "height"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "button"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "label": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary",
+                "destructive"
+              ]
+            },
+            "action": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "reply"
+                      ]
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "value"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "openUrl"
+                      ]
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "url"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "setLocal"
+                      ]
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "key",
+                    "value"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "say"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "text"
+                  ],
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "label",
+            "role",
+            "action"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "textfield"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "placeholder": {
+              "type": "string"
+            },
+            "submitLabel": {
+              "type": "string"
+            },
+            "action": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "reply"
+                      ]
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "value"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "openUrl"
+                      ]
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "url"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "setLocal"
+                      ]
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "key",
+                    "value"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
+                        "say"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "text"
+                  ],
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "id",
+            "placeholder",
+            "submitLabel",
+            "action"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "spacer"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "_tag"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "divider"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "_tag"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "web"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "html": {
+              "type": "string"
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "html",
+            "height"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "placeCard"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "place": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "type": "string"
+                },
+                "rating": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "distanceMeters": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "openNow": {
+                  "type": "boolean"
+                },
+                "at": {
+                  "type": "object",
+                  "properties": {
+                    "lat": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    },
+                    "lng": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "lat",
+                    "lng"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "photoUrl",
+                "rating",
+                "distanceMeters",
+                "openNow",
+                "at"
+              ],
+              "additionalProperties": true
+            },
+            "category": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "hours": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "place",
+            "category",
+            "address",
+            "hours"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "map"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "pins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "object",
+                    "properties": {
+                      "lat": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "lng": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "lat",
+                      "lng"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "at"
+                ],
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "height",
+            "pins"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "placeList"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "photoUrl": {
+                    "type": "string"
+                  },
+                  "rating": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "distanceMeters": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "openNow": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "type": "object",
+                    "properties": {
+                      "lat": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "lng": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "lat",
+                      "lng"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "photoUrl",
+                  "rating",
+                  "distanceMeters",
+                  "openNow",
+                  "at"
+                ],
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "places"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "followUps"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "visibleWhen": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "equals"
+              ],
+              "additionalProperties": true
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "items"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    }
+  }
+}
