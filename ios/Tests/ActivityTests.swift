@@ -182,6 +182,10 @@ struct ActivityReconcileTests {
     Reducer.reduce(state, .activityAppeared(Samples.deployId, title: "Deploy sth-encode", Samples.deploy(0.1))).0
   }
 
+  private func snapshot(_ state: AppState, _ live: ServerActivity...) -> Step {
+    Reducer.reduce(state, .rpc(generation: state.generation, .activityChanged([.snapshot(live)])))
+  }
+
   private func reconnected(_ state: AppState, at now: Int) -> Step {
     let (closed, _) = Reducer.reduce(state, .socketClosed(generation: state.generation, reason: "gone"))
     let (connecting, _) = Reducer.reduce(closed, .reconnectDue)
@@ -233,11 +237,44 @@ struct ActivityReconcileTests {
   @Test func theServerReplayAfterAReconnectDoesNotStartItAgain() {
     let (waiting, _) = startedInBackground()
     let (reconnecting, starting) = reconnected(waiting, at: 1000)
-    let replay = ServerActivityChange.start(Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.1), staleAt: nil)
+    let replay = ServerActivityChange.snapshot([ServerActivity(id: Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.1), staleAt: nil)])
     let (_, replayed) = Reducer.reduce(reconnecting, .rpc(generation: reconnecting.generation, .activityChanged([replay])))
 
     #expect(starting.filter(\.isStart) == [deployStart])
     #expect(replayed.filter(\.isStart).isEmpty)
+  }
+
+  @Test func aShownActivityMissingFromAFreshSnapshotIsEndedWithItsLastState() {
+    let shown = appeared(startedInBackground().0)
+    let (ended, effects) = snapshot(shown)
+    let (_, afterwards) = Reducer.reduce(ended, .becameActive(at: EpochMillis(5000)))
+
+    #expect(effects == [.endActivity(Samples.deployId, Samples.deploy(0.1), .byDefault)])
+    #expect(ended.activities.isEmpty)
+    #expect(ended.localActivities.isEmpty)
+    #expect(afterwards.isEmpty)
+  }
+
+  @Test func aShownActivityInAFreshSnapshotIsKeptWithItsLatestState() {
+    let shown = appeared(startedInBackground().0)
+    let latest = ServerActivity(id: Samples.deployId, title: "Deploy sth-encode", state: Samples.deploy(0.6), staleAt: nil)
+    let (kept, effects) = snapshot(shown, latest)
+
+    #expect(effects == [.updateActivity(Samples.deployId, Samples.deploy(0.6), staleAt: nil)])
+    #expect(kept.activities[Samples.deployId]?.state == Samples.deploy(0.6))
+    #expect(kept.localActivities[Samples.deployId] == .running)
+  }
+
+  @Test func aWaitingActivityMissingFromAFreshSnapshotIsDroppedWithItsNotice() {
+    let (waiting, _) = startedInBackground()
+    let (dropped, effects) = snapshot(waiting)
+    let (_, active) = Reducer.reduce(dropped, .becameActive(at: EpochMillis(5000)))
+
+    #expect(effects == [.withdrawLocalNotice("activity-waiting-deploy-42")])
+    #expect(dropped.activities.isEmpty)
+    #expect(dropped.localActivities.isEmpty)
+    #expect(dropped.waitNoticed.isEmpty)
+    #expect(active.isEmpty)
   }
 
   @Test func anEndFromTheServerEndsTheShownActivity() {

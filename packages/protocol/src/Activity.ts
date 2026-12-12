@@ -168,6 +168,15 @@ export type End = typeof End.Type
 export const Change = Schema.Union([Start, Update, End]).annotate({ identifier: "ActivityChange" })
 export type Change = typeof Change.Type
 
+export const Snapshot = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("snapshot"),
+  snapshot: Schema.Array(Start)
+}).annotate({ identifier: "ActivitySnapshot" })
+export type Snapshot = typeof Snapshot.Type
+
+export const FeedEvent = Schema.Union([Snapshot, Start, Update, End]).annotate({ identifier: "ActivityFeedEvent" })
+export type FeedEvent = typeof FeedEvent.Type
+
 export const EndReason = Schema.Literals(["arrived", "dismissed"]).annotate({ identifier: "ActivityEndReason" })
 export type EndReason = typeof EndReason.Type
 

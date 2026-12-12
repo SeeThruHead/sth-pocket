@@ -56,7 +56,8 @@ is docs/push-surface.md.
   `xcrun simctl push <device> <bundle>.push-type.liveactivity` on the Mac mini (12 Dec 2026, iOS 26.5
   simulator, Xcode 26.6: simctl accepts the payload and says "Notification sent"; whether an activity appears
   depends on the installed build having the widget extension). Every change also goes to the phone's
-  `SubscribeActivities` stream, which opens with a start for each live activity, so the app can start and
+  `SubscribeActivities` stream, which opens with one snapshot of every live activity (the complete list, so the
+  app ends any it still shows that is missing from it) and then carries each change, so the app can start and
   update activities itself while there is no paid team. When the phone reports an activity ended (arrived or
   dismissed), the sender gets an `activityEnded` delivery on its agent stream.
 

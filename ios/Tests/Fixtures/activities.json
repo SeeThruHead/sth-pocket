@@ -303,6 +303,62 @@
       }
     }
   ],
+  "snapshots": [
+    {
+      "name": "an empty snapshot",
+      "event": {
+        "snapshot": []
+      }
+    },
+    {
+      "name": "a snapshot of two live activities",
+      "event": {
+        "snapshot": [
+          {
+            "id": "trip-colosseum",
+            "start": {
+              "title": "To the Colosseum",
+              "state": {
+                "_tag": "route",
+                "destination": {
+                  "name": "Colosseum",
+                  "at": {
+                    "lat": 41.8902,
+                    "lng": 12.4922
+                  }
+                },
+                "mode": "walk",
+                "remainingMetres": 1840,
+                "eta": 1765551380000,
+                "progress": 0.12,
+                "nextStep": "Head south on Via della Rotonda",
+                "mapSnapshot": "trip-colosseum-1"
+              },
+              "staleAt": 1765553600000
+            }
+          },
+          {
+            "id": "deploy-42",
+            "start": {
+              "title": "Deploy sth-encode",
+              "state": {
+                "_tag": "progress",
+                "title": "Deploy sth-encode 2.3",
+                "subtitle": "STHBAZZ · build 412",
+                "progress": {
+                  "_tag": "fraction",
+                  "value": 0.4
+                },
+                "step": "Building image",
+                "status": "running",
+                "eta": 1765550360000
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
   "pushes": [
     {
       "name": "start",

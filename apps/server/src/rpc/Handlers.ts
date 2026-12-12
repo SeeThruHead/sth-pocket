@@ -25,7 +25,7 @@ const PhoneHandlers = PocketPhoneRpcs.toLayer(Effect.gen(function*() {
     RegisterDevice: devices.register,
     ListConversations: () => conversations.list,
     ListThreads: ({ conversationId }) => conversations.threads(conversationId),
-    SubscribeActivities: () => activities.changes,
+    SubscribeActivities: () => activities.feed,
     RegisterActivityStartToken: activities.registerStartToken,
     RegisterActivityUpdateToken: activities.registerUpdateToken,
     ReportActivityEnded: activities.endedOnPhone

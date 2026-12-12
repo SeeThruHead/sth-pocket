@@ -200,6 +200,8 @@ extension RouteActivityState {
 extension Reducer {
   static func activityChanged(_ state: AppState, _ change: ServerActivityChange) -> Step {
     switch change {
+    case let .snapshot(live):
+      return snapshotArrived(state, live)
     case let .start(id, title, content, staleAt):
       guard state.activities[id] == nil else { return activityChanged(state, .update(id, state: content, staleAt: staleAt)) }
       let activity = LiveActivity(id: id, title: title, state: content, staleAt: staleAt)
@@ -230,7 +232,7 @@ extension Reducer {
   }
 
   static func activityAppeared(_ state: AppState, _ id: ActivityId, title: String, _ content: ActivityState) -> Step {
-    let running = with(state) { $0.localActivities[id] = .running }
+    let running = with(state) { $0.localActivities[id] = .running; $0.waitNoticed.remove(id) }
     let withdrawal: [AppEffect] = state.waitNoticed.contains(id) ? [.withdrawLocalNotice(WaitingNotice.id(id))] : []
     guard state.endedOnServer[id] == nil else {
       let (ended, ending) = endLocally(running, id)
@@ -327,6 +329,29 @@ extension Reducer {
       $0.staleAt = staleAt
       $0.track = sameDestination ? $0.track : RouteTrack()
     }
+  }
+
+  private static func snapshotArrived(_ state: AppState, _ live: [ServerActivity]) -> Step {
+    let stillLive = Set(live.map(\.id))
+    let goneFromServer = state.activities.values
+      .filter { !stillLive.contains($0.id) }
+      .sorted { $0.id.rawValue < $1.id.rawValue }
+    let (pruned, ending) = each(state, goneFromServer, endedWhileAway)
+    let (started, starting) = each(pruned, live) { next, activity in
+      activityChanged(next, .start(activity.id, title: activity.title, state: activity.state, staleAt: activity.staleAt))
+    }
+    return (started, ending + starting)
+  }
+
+  private static func endedWhileAway(_ state: AppState, _ activity: LiveActivity) -> Step {
+    let withdrawal: [AppEffect] = state.waitNoticed.contains(activity.id) ? [.withdrawLocalNotice(WaitingNotice.id(activity.id))] : []
+    let ended = with(state) {
+      $0.activities[activity.id] = nil
+      $0.waitNoticed.remove(activity.id)
+      $0.endedOnServer[activity.id] = ServerEnd(state: activity.state, dismissal: .byDefault)
+    }
+    let (gone, ending) = endLocally(ended, activity.id)
+    return (gone, withdrawal + ending)
   }
 
   private static func startLocally(_ state: AppState, _ activity: LiveActivity) -> Step {

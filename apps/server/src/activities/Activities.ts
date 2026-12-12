@@ -34,7 +34,7 @@ export class Activities extends Context.Service<Activities, {
   >
   registerStartToken(request: typeof PhoneRpcs.ActivityStartToken.Type): Effect.Effect<void>
   registerUpdateToken(request: typeof PhoneRpcs.ActivityUpdateToken.Type): Effect.Effect<void, Activity.ActivityNotFound>
-  readonly changes: Stream.Stream<Activity.Change>
+  readonly feed: Stream.Stream<Activity.FeedEvent>
   find(id: Ids.ActivityId): Effect.Effect<Option.Option<Tracked.TrackedActivity>>
 }>()("sth-pocket/server/activities/Activities") {
   static readonly layer = Layer.effect(
@@ -185,14 +185,14 @@ export class Activities extends Context.Service<Activities, {
         }
       )
 
-      const changes = Stream.unwrap(Effect.gen(function*() {
+      const feed = Stream.unwrap(Effect.gen(function*() {
         const { subscription, live } = yield* conversations.exclusive(Effect.all({
           subscription: PubSub.subscribe(published),
           live: store.live
         }))
-        const replayed: ReadonlyArray<Activity.Change> = live.map(Tracked.asStart)
+        const snapshot: Activity.FeedEvent = Activity.Snapshot.make({ snapshot: live.map(Tracked.asStart) })
 
-        return Stream.concat(Stream.fromIterable(replayed), Stream.fromSubscription(subscription))
+        return Stream.concat(Stream.succeed(snapshot), Stream.fromSubscription(subscription))
       }))
 
       return Activities.of({
@@ -202,7 +202,7 @@ export class Activities extends Context.Service<Activities, {
         endedOnPhone,
         registerStartToken,
         registerUpdateToken,
-        changes,
+        feed,
         find: store.find
       })
     })

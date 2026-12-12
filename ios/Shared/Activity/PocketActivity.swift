@@ -35,25 +35,36 @@ enum ActivityDismissal: Hashable, Sendable {
   }
 }
 
+struct ServerActivity: Hashable, Sendable {
+  let id: ActivityId
+  let title: String
+  let state: ActivityState
+  let staleAt: EpochMillis?
+}
+
 enum ServerActivityChange: Hashable, Sendable {
+  case snapshot([ServerActivity])
   case start(ActivityId, title: String, state: ActivityState, staleAt: EpochMillis?)
   case update(ActivityId, state: ActivityState, staleAt: EpochMillis?)
   case end(ActivityId, state: ActivityState, dismissal: ActivityDismissal)
-
-  var id: ActivityId {
-    switch self {
-    case let .start(id, _, _, _), let .update(id, _, _), let .end(id, _, _): id
-    }
-  }
 }
 
 extension ServerActivityChange: Decodable {
-  private enum Keys: String, CodingKey { case id, start, update, end }
+  private enum Keys: String, CodingKey { case id, start, update, end, snapshot }
 
   private struct StartFields: Decodable {
     let title: String
     let state: ActivityState
     let staleAt: EpochMillis?
+  }
+
+  private struct SnapshotEntry: Decodable {
+    let id: ActivityId
+    let start: StartFields
+
+    var activity: ServerActivity {
+      ServerActivity(id: id, title: start.title, state: start.state, staleAt: start.staleAt)
+    }
   }
 
   private struct UpdateFields: Decodable {
@@ -68,6 +79,10 @@ extension ServerActivityChange: Decodable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Keys.self)
+    if let snapshot = try container.decodeIfPresent([SnapshotEntry].self, forKey: .snapshot) {
+      self = .snapshot(snapshot.map(\.activity))
+      return
+    }
     let id = try container.decode(ActivityId.self, forKey: .id)
     if let start = try container.decodeIfPresent(StartFields.self, forKey: .start) {
       self = .start(id, title: start.title, state: start.state, staleAt: start.staleAt)

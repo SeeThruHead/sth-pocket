@@ -1,6 +1,6 @@
 {
   "name": "@sth-pocket/views",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Build sth-pocket views and host them: ViewHost, tool results and UI resources over @sth-pocket/protocol",
   "license": "MIT",
   "repository": {

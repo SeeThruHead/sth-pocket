@@ -114,6 +114,17 @@ describe("Activity", () => {
     })
   )
 
+  it.effect("a snapshot goes on the wire as the list of live starts", () =>
+    Effect.gen(function* () {
+      const start = Activity.Start.make({ id: ActivityId.make("trip-colosseum"), start: { title: "To the Colosseum", state: route } })
+      const encoded = yield* Schema.encodeEffect(Activity.FeedEvent)(Activity.Snapshot.make({ snapshot: [start] }))
+      const decoded = yield* Schema.decodeEffect(Activity.FeedEvent)(encoded)
+
+      expect(encoded).toEqual({ snapshot: [{ id: "trip-colosseum", start: { title: "To the Colosseum", state: route } }] })
+      expect(decoded).toEqual(Activity.Snapshot.make({ snapshot: [start] }))
+    })
+  )
+
   it("sets the dismissal date from the policy", () => {
     const seconds = at / 1000
     const dismissalOf = (dismiss: Activity.Dismissal) => LiveActivityPush.build({ change: endOf(dismiss), at }).aps

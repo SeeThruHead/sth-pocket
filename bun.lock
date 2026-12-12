@@ -49,7 +49,7 @@
     },
     "packages/protocol": {
       "name": "@sth-pocket/protocol",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "effect": "4.2.0",
       },
@@ -65,7 +65,7 @@
     },
     "packages/views": {
       "name": "@sth-pocket/views",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@sth-pocket/protocol": "workspace:*",
         "effect": "4.2.0",

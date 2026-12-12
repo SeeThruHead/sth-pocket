@@ -31,11 +31,13 @@ const applied = (live: LiveActivities, change: Activity.Change): LiveActivities 
     end: ({ id }) => without(live, id)
   })
 
-const replay = (live: LiveActivities): ReadonlyArray<Activity.Change> =>
-  [...live].map(([id, entry]) => Activity.Start.make({ id, start: { title: entry.title, state: entry.state } }))
+const snapshotOf = (live: LiveActivities): Activity.FeedEvent =>
+  Activity.Snapshot.make({
+    snapshot: [...live].map(([id, entry]) => Activity.Start.make({ id, start: { title: entry.title, state: entry.state } }))
+  })
 
 export class Activities extends Context.Service<Activities, {
-  readonly subscribe: Stream.Stream<Activity.Change>
+  readonly subscribe: Stream.Stream<Activity.FeedEvent>
   readonly apply: (change: Activity.Change) => Effect.Effect<LiveActivityPush.LiveActivityPayload>
   readonly registerStartToken: (token: typeof PhoneRpcs.ActivityStartToken.Type) => Effect.Effect<void>
   readonly registerUpdateToken: (token: typeof PhoneRpcs.ActivityUpdateToken.Type) => Effect.Effect<void>
@@ -77,7 +79,7 @@ export class Activities extends Context.Service<Activities, {
             const subscription = yield* PubSub.subscribe(changes)
             const current = yield* Ref.get(live)
 
-            return Stream.concat(Stream.fromIterable(replay(current)), Stream.fromSubscription(subscription))
+            return Stream.concat(Stream.succeed(snapshotOf(current)), Stream.fromSubscription(subscription))
           })
         ),
         apply,

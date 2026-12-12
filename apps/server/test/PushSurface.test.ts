@@ -77,7 +77,7 @@ describe("the push surface, end to end", () => {
 
       const watching = yield* phone.SubscribeActivities({ deviceId }).pipe(
         Stream.tap(() => Deferred.succeed(subscribed, undefined)),
-        Stream.take(3),
+        Stream.take(4),
         Stream.runCollect,
         Effect.forkChild
       )
@@ -88,13 +88,15 @@ describe("the push surface, end to end", () => {
         Effect.forkChild
       )
 
-      yield* pocketCli(["activity", "start", "deploy-42", "--kind", "progress", "--title", "Deploy sth-encode", "--progress", "0.1", "--step", "build"])
       yield* Deferred.await(subscribed)
+      yield* pocketCli(["activity", "start", "deploy-42", "--kind", "progress", "--title", "Deploy sth-encode", "--progress", "0.1", "--step", "build"])
       yield* pocketCli(["activity", "update", "deploy-42", "--progress", "0.5", "--step", "test"])
       yield* pocketCli(["activity", "update", "deploy-42", "--progress", "0.9", "--step", "ship"])
 
-      const changes = yield* Fiber.join(watching).pipe(Effect.timeout("10 seconds"))
+      const events = yield* Fiber.join(watching).pipe(Effect.timeout("10 seconds"))
+      const changes = events.filter(Schema.is(Activity.Change))
 
+      assert.deepStrictEqual(events[0], Activity.Snapshot.make({ snapshot: [] }))
       assert.deepStrictEqual(changes.map((change) => change.id), ["deploy-42", "deploy-42", "deploy-42"])
       assert.deepStrictEqual(changes.map((change) => change._tag), ["start", "update", "update"])
       assert.deepStrictEqual(changes.map(progressOf), [Option.some(0.1), Option.some(0.5), Option.some(0.9)])

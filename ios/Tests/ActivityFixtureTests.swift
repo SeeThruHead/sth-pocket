@@ -6,6 +6,7 @@ private final class FixtureBundle {}
 struct ActivityFixtures: Decodable, Sendable {
   let states: [Named<StateFixture>]
   let changes: [Named<ChangeFixture>]
+  let snapshots: [Named<SnapshotFixture>]
   let pushes: [Named<PushFixture>]
 
   struct Named<Body: Decodable & Sendable>: Decodable, Sendable, CustomTestStringConvertible {
@@ -36,6 +37,16 @@ struct ActivityFixtures: Decodable, Sendable {
       let container = try decoder.container(keyedBy: Keys.self)
       change = try container.decode(ServerActivityChange.self, forKey: .change)
       raw = try JSONCoding.encoder.encode(try container.decode(JSONValue.self, forKey: .change))
+    }
+  }
+
+  struct SnapshotFixture: Decodable, Sendable {
+    let raw: Data
+
+    private enum Keys: String, CodingKey { case event }
+
+    init(from decoder: Decoder) throws {
+      raw = try JSONCoding.encoder.encode(try decoder.container(keyedBy: Keys.self).decode(JSONValue.self, forKey: .event))
     }
   }
 
@@ -120,7 +131,17 @@ struct ActivityFixtureTests {
     let frame = Data(#"{"_tag":"Chunk","requestId":"activities","values":["#.utf8) + fixture.body.raw + Data("]}".utf8)
 
     #expect(PhoneWire.decode(frame) == .chunk(requestId: "activities", .activityChanged([fixture.body.change])))
-    #expect(fixture.body.change.id == ActivityId("trip-colosseum"))
+    #expect(fixture.body.change.changedId == ActivityId("trip-colosseum"))
+  }
+
+  @Test func aSnapshotDecodesWithEveryLiveActivity() {
+    let snapshots = (Self.fixtures?.snapshots ?? []).map { fixture -> [ActivityId]? in
+      let frame = Data(#"{"_tag":"Chunk","requestId":"activities","values":["#.utf8) + fixture.body.raw + Data("]}".utf8)
+      guard case let .chunk(_, .activityChanged(changes)) = PhoneWire.decode(frame), case let .snapshot(live) = changes.first else { return nil }
+      return live.map(\.id)
+    }
+
+    #expect(snapshots == [[], [ActivityId("trip-colosseum"), ActivityId("deploy-42")]])
   }
 
   @Test func dismissalsCarryOver() {
@@ -139,5 +160,14 @@ struct ActivityFixtureTests {
     #expect(["start", "update", "end"].contains(aps.event))
     #expect(aps.event != "start" || aps.attributesType == "PocketActivityAttributes")
     #expect(aps.event != "start" || aps.attributes?.schemaVersion == PocketProtocol.activitySchemaVersion)
+  }
+}
+
+private extension ServerActivityChange {
+  var changedId: ActivityId? {
+    switch self {
+    case .snapshot: nil
+    case let .start(id, _, _, _), let .update(id, _, _), let .end(id, _, _): id
+    }
   }
 }

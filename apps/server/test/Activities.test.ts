@@ -1,7 +1,7 @@
 import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Activity, Conversation, Ids, PushApi, ViewTree } from "@sth-pocket/protocol"
-import { Array, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Stream } from "effect"
+import { Array, Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schema, Stream } from "effect"
 import type { Scope } from "effect"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { NetAddress } from "effect/net"
@@ -164,25 +164,41 @@ describe("the activity state machine on the real store", () => {
         assert.strictEqual(ended.length, 1)
         assert.deepStrictEqual(ended.map((delivery) => [delivery.activityId, delivery.reason]), [[id, "arrived"]])
       }))
+  })
+})
 
-    store.effect("a new subscriber gets a start for every live activity and none for ended ones", () =>
+describe("the activity feed a phone subscribes to", () => {
+  layer(servicesOn(":memory:"))((store) => {
+    store.effect("a new subscriber gets one snapshot of every live activity, then the changes after it", () =>
       Effect.gen(function*() {
         const activities = yield* Activities
         const live = Ids.ActivityId.make("still-live")
         const finished = Ids.ActivityId.make("finished")
+        const later = Ids.ActivityId.make("started-later")
+        const subscribed = yield* Deferred.make<void>()
 
         yield* start({ id: live, key: 50 })
         yield* start({ id: finished, key: 51 })
         yield* end({ id: finished, key: 52 })
 
-        const replayed = yield* activities.changes.pipe(
-          Stream.takeUntil((change) => change.id === live),
-          Stream.runCollect
+        const watching = yield* activities.feed.pipe(
+          Stream.tap(() => Deferred.succeed(subscribed, undefined)),
+          Stream.take(3),
+          Stream.runCollect,
+          Effect.forkChild
         )
-        const ids = replayed.map((change) => change.id)
 
-        assert.include(ids, live)
-        assert.notInclude(ids, finished)
+        yield* Deferred.await(subscribed)
+        yield* update({ id: live, key: 53 })
+        yield* start({ id: later, key: 54 })
+
+        const events = yield* Fiber.join(watching)
+
+        assert.deepStrictEqual(events, [
+          Activity.Snapshot.make({ snapshot: [startOf(live)] }),
+          updateOf(live, 0.5),
+          startOf(later)
+        ])
       }))
   })
 })
