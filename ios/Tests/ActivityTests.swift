@@ -138,24 +138,24 @@ struct ActivityReducerTests {
   }
 
   @Test func aPushStartTokenIsRegisteredOnceThroughTheOutbox() {
-    let (state, effects) = Reducer.reduce(Samples.live(), .activityStartTokenArrived("abcdef0123456789", Samples.stamp(7)))
-    let (again, repeated) = Reducer.reduce(state, .activityStartTokenArrived("abcdef0123456789", Samples.stamp(8)))
-    let item = OutboxItem.activityStartToken(ActivityStartToken(deviceId: Samples.deviceId, token: "abcdef0123456789"), Samples.stamp(7))
+    let (state, effects) = Reducer.reduce(Samples.live(), .activityStartTokenArrived("start-token", Samples.stamp(7)))
+    let (again, repeated) = Reducer.reduce(state, .activityStartTokenArrived("start-token", Samples.stamp(8)))
+    let item = OutboxItem.activityStartToken(ActivityStartToken(deviceId: Samples.deviceId, token: "start-token"), Samples.stamp(7))
 
     #expect(state.outbox == [item])
-    #expect(effects == [.saveOutbox(item), .send(.registerActivityStartToken(Samples.stamp(7).key, ActivityStartToken(deviceId: Samples.deviceId, token: "abcdef0123456789")))])
+    #expect(effects == [.saveOutbox(item), .send(.registerActivityStartToken(Samples.stamp(7).key, ActivityStartToken(deviceId: Samples.deviceId, token: "start-token")))])
     #expect(again == state)
     #expect(repeated.isEmpty)
   }
 
   @Test func anUpdateTokenIsRegisteredOnlyForAKnownActivity() {
-    let (unknown, ignored) = Reducer.reduce(Samples.live(), .activityUpdateTokenArrived(Samples.tripId, "0123456789abcdef", Samples.stamp(9)))
-    let (state, _) = Reducer.reduce(tripStarted(), .activityUpdateTokenArrived(Samples.tripId, "0123456789abcdef", Samples.stamp(9)))
+    let (unknown, ignored) = Reducer.reduce(Samples.live(), .activityUpdateTokenArrived(Samples.tripId, "update-token", Samples.stamp(9)))
+    let (state, _) = Reducer.reduce(tripStarted(), .activityUpdateTokenArrived(Samples.tripId, "update-token", Samples.stamp(9)))
 
     #expect(unknown.outbox.isEmpty)
     #expect(ignored.isEmpty)
-    #expect(state.outbox.first?.payload == .activityUpdateToken(ActivityUpdateToken(deviceId: Samples.deviceId, activityId: Samples.tripId, token: "0123456789abcdef")))
-    #expect(state.activities[Samples.tripId]?.updateToken == "0123456789abcdef")
+    #expect(state.outbox.first?.payload == .activityUpdateToken(ActivityUpdateToken(deviceId: Samples.deviceId, activityId: Samples.tripId, token: "update-token")))
+    #expect(state.activities[Samples.tripId]?.updateToken == "update-token")
   }
 
   @Test func anAcknowledgedReportLeavesTheOutboxQuietly() {

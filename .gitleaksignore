@@ -8,3 +8,7 @@ packages/protocol/test/Activity.test.ts:generic-api-key:76
 packages/protocol/test/Activity.test.ts:generic-api-key:80
 packages/protocol/test/Activity.test.ts:generic-api-key:90
 packages/protocol/test/Activity.test.ts:generic-api-key:99
+cbb051226506c92098c61c0a30982bd3e80fb56e:ios/Tests/ActivityTests.swift:generic-api-key:143
+cbb051226506c92098c61c0a30982bd3e80fb56e:ios/Tests/ActivityTests.swift:generic-api-key:146
+cbb051226506c92098c61c0a30982bd3e80fb56e:ios/Tests/ActivityTests.swift:generic-api-key:157
+cbb051226506c92098c61c0a30982bd3e80fb56e:ios/Tests/ActivityTests.swift:generic-api-key:158
