@@ -5,6 +5,9 @@ enum OutboxPayload: Codable, Hashable, Sendable {
   case reply(Reply)
   case decision(ToolDecision)
   case thread(NewThread)
+  case activityStartToken(ActivityStartToken)
+  case activityUpdateToken(ActivityUpdateToken)
+  case activityEnded(ActivityEndedLocally)
 }
 
 struct OutboxItem: Codable, Hashable, Sendable {
@@ -28,21 +31,27 @@ struct OutboxItem: Codable, Hashable, Sendable {
     OutboxItem(key: thread.idempotencyKey, payload: .thread(thread), createdAt: thread.createdAt)
   }
 
+  static func activityStartToken(_ token: ActivityStartToken, _ stamp: Stamp) -> OutboxItem {
+    OutboxItem(key: stamp.key, payload: .activityStartToken(token), createdAt: stamp.at)
+  }
+
+  static func activityUpdateToken(_ token: ActivityUpdateToken, _ stamp: Stamp) -> OutboxItem {
+    OutboxItem(key: stamp.key, payload: .activityUpdateToken(token), createdAt: stamp.at)
+  }
+
+  static func activityEnded(_ ended: ActivityEndedLocally) -> OutboxItem {
+    OutboxItem(key: ended.idempotencyKey, payload: .activityEnded(ended), createdAt: ended.endedAt)
+  }
+
   var request: PhoneRequest {
     switch payload {
     case let .turn(turn): .sendTurn(turn)
     case let .reply(reply): .sendReply(reply)
     case let .decision(decision): .decideToolCall(decision)
     case let .thread(thread): .createThread(thread)
-    }
-  }
-
-  var conversationId: ConversationId {
-    switch payload {
-    case let .turn(turn): turn.conversationId
-    case let .reply(reply): reply.conversationId
-    case let .decision(decision): decision.conversationId
-    case let .thread(thread): thread.conversationId
+    case let .activityStartToken(token): .registerActivityStartToken(key, token)
+    case let .activityUpdateToken(token): .registerActivityUpdateToken(key, token)
+    case let .activityEnded(ended): .reportActivityEnded(ended)
     }
   }
 
@@ -55,7 +64,7 @@ struct OutboxItem: Codable, Hashable, Sendable {
     switch payload {
     case let .reply(reply): (reply.messageId, reply.nodeId)
     case let .decision(decision): (decision.messageId, Intents.toolCallNode(decision.toolCallId))
-    case .turn, .thread: nil
+    case .turn, .thread, .activityStartToken, .activityUpdateToken, .activityEnded: nil
     }
   }
 

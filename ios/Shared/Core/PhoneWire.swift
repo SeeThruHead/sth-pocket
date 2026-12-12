@@ -9,6 +9,10 @@ enum PhoneRequest: Hashable, Sendable {
   case createThread(NewThread)
   case getMessage(MessageRequest)
   case register(DeviceRegistration)
+  case subscribeActivities(ActivitySubscription)
+  case registerActivityStartToken(IdempotencyKey, ActivityStartToken)
+  case registerActivityUpdateToken(IdempotencyKey, ActivityUpdateToken)
+  case reportActivityEnded(ActivityEndedLocally)
 
   var id: String {
     switch self {
@@ -20,6 +24,10 @@ enum PhoneRequest: Hashable, Sendable {
     case let .createThread(thread): "thread:\(thread.idempotencyKey.rawValue)"
     case let .getMessage(request): "message:\(request.messageId.rawValue)"
     case let .register(device): "register:\(device.token.prefix(12))"
+    case .subscribeActivities: "activities"
+    case let .registerActivityStartToken(key, _): "activity-start-token:\(key.rawValue)"
+    case let .registerActivityUpdateToken(key, _): "activity-token:\(key.rawValue)"
+    case let .reportActivityEnded(ended): "activity-ended:\(ended.idempotencyKey.rawValue)"
     }
   }
 
@@ -33,8 +41,16 @@ enum PhoneRequest: Hashable, Sendable {
     case .createThread: "CreateThread"
     case .getMessage: "GetMessage"
     case .register: "RegisterDevice"
+    case .subscribeActivities: "SubscribeActivities"
+    case .registerActivityStartToken: "RegisterActivityStartToken"
+    case .registerActivityUpdateToken: "RegisterActivityUpdateToken"
+    case .reportActivityEnded: "ReportActivityEnded"
     }
   }
+}
+
+struct ActivitySubscription: Codable, Hashable, Sendable {
+  let deviceId: DeviceId
 }
 
 enum Settlement: Hashable, Sendable {
@@ -59,6 +75,9 @@ enum RpcEvent: Hashable, Sendable {
   case messageFetched(MessageId, AgentMessage?)
   case registered
   case subscriptionEnded(SubscriptionEnd)
+  case activityChanged([ServerActivityChange])
+  case activitySettled(IdempotencyKey, Settlement)
+  case activitiesEnded
 }
 
 enum Incoming: Hashable, Sendable {
@@ -79,6 +98,10 @@ enum PhoneWire {
     case let .createThread(payload): envelope(request, payload)
     case let .getMessage(payload): envelope(request, payload)
     case let .register(payload): envelope(request, payload)
+    case let .subscribeActivities(payload): envelope(request, payload)
+    case let .registerActivityStartToken(_, payload): envelope(request, payload)
+    case let .registerActivityUpdateToken(_, payload): envelope(request, payload)
+    case let .reportActivityEnded(payload): envelope(request, payload)
     }
   }
 
@@ -93,8 +116,7 @@ enum PhoneWire {
 
     switch head._tag {
     case "Chunk":
-      guard head.requestId == "subscribe" else { return nil }
-      return (try? JSONDecoder().decode(Chunk<ConversationEvent>.self, from: data)).map { .chunk(requestId: "subscribe", .events($0.values)) }
+      return head.requestId.flatMap { chunk(requestId: $0, data) }
     case "Exit":
       return head.requestId.flatMap { exit(requestId: $0, data) }
     case "Pong":
@@ -106,10 +128,28 @@ enum PhoneWire {
     }
   }
 
+  private static func chunk(requestId: String, _ data: Data) -> Incoming? {
+    switch requestId {
+    case "subscribe":
+      return (try? JSONDecoder().decode(Chunk<ConversationEvent>.self, from: data)).map { .chunk(requestId: requestId, .events($0.values)) }
+    case "activities":
+      return (try? JSONDecoder().decode(Chunk<Lenient<ServerActivityChange>>.self, from: data))
+        .map { .chunk(requestId: requestId, .activityChanged($0.values.compactMap(\.value))) }
+    default:
+      return nil
+    }
+  }
+
   private static func exit(requestId: String, _ data: Data) -> Incoming? {
     let (kind, key) = split(requestId)
 
     switch kind {
+    case "activities":
+      return .exit(.activitiesEnded)
+    case "activity-start-token", "activity-token":
+      return outcome(Empty.self, data).map { .exit(.activitySettled(IdempotencyKey(key), settlement($0.map { _ in .accepted }))) }
+    case "activity-ended":
+      return outcome(ActivityEndAccepted.self, data).map { .exit(.activitySettled(IdempotencyKey(key), settlement($0.map(\.status)))) }
     case "list":
       return outcome([Conversation].self, data).map { outcome in
         .exit(.listed((try? outcome.get()) ?? []))
@@ -198,6 +238,14 @@ enum PhoneWire {
     let values: [Value]
   }
 
+  private struct Lenient<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+      value = try? Value(from: decoder)
+    }
+  }
+
   struct Empty: ExitValue {
     static var whenAbsent: Empty? { Empty() }
   }
@@ -254,3 +302,4 @@ extension ReplyAccepted: ExitValue {}
 extension DecisionAccepted: ExitValue {}
 extension ThreadAccepted: ExitValue {}
 extension AgentMessage: ExitValue {}
+extension ActivityEndAccepted: ExitValue {}

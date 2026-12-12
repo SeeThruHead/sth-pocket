@@ -5,6 +5,7 @@
   "scripts": {
     "start": "bun run src/main.ts",
     "fixtures": "bun run src/fixtures.ts",
+    "fixtures:activities": "bun run src/activityFixtures.ts ../Tests/Fixtures/activities.json",
     "probe": "bun run src/probe.ts"
   },
   "dependencies": {

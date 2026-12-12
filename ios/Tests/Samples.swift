@@ -47,3 +47,37 @@ enum Samples {
     return Reducer.reduce(launched, .socketOpened(generation: launched.generation)).0
   }
 }
+
+extension Samples {
+  static let deviceId = DeviceId("00000000-0000-4000-8000-0000000000d1")
+  static let subscribeActivities = AppEffect.send(.subscribeActivities(ActivitySubscription(deviceId: deviceId)))
+  static let tripId = ActivityId("trip-colosseum")
+  static let deployId = ActivityId("deploy-42")
+  static let pantheon = Coordinate(lat: 41.8986, lng: 12.4769)
+  static let colosseum = Coordinate(lat: 41.8902, lng: 12.4922)
+  static let piazzaVenezia = Coordinate(lat: 41.8960, lng: 12.4823)
+
+  static func route(remaining: Double = 1800, progress: Double = 0, eta: Int = 1_000_000, nextStep: String = "Head south", snapshot: MapSnapshotRef? = nil) -> ActivityState {
+    .route(RouteActivityState(
+      destination: RouteDestination(name: "Colosseum", at: colosseum),
+      mode: .walk,
+      remainingMetres: remaining,
+      eta: EpochMillis(eta),
+      progress: progress,
+      nextStep: nextStep,
+      mapSnapshot: snapshot
+    ))
+  }
+
+  static func deploy(_ fraction: Double, status: ActivityStatus = .running) -> ActivityState {
+    .progress(ProgressActivityState(title: "Deploy", subtitle: "", progress: .fraction(KnownProgress(value: fraction)), step: "build", status: status, eta: nil))
+  }
+
+  static func location(_ at: Coordinate, _ millis: Int) -> Location {
+    Location(at: at, accuracyMetres: 5, capturedAt: EpochMillis(millis))
+  }
+
+  static func stamp(_ n: Int, at millis: Int) -> Stamp {
+    Stamp(key: stamp(n).key, at: EpochMillis(millis))
+  }
+}

@@ -62,6 +62,8 @@ struct AppState: Hashable, Sendable {
   var namedAt: Coordinate?
   var pushToken: String?
   var registeredToken: String?
+  var activities: [ActivityId: LiveActivity] = [:]
+  var activityStartToken: String?
   var problem: String?
 
   init(connection: Connection?, deviceId: DeviceId) {
@@ -92,10 +94,17 @@ enum AppAction: Hashable, Sendable {
   case settingsEdited(SettingsDraft)
   case settingsSaved
   case locationAccessChanged(LocationAccess)
-  case locationUpdated(Location)
+  case locationUpdated(Location, Stamp)
   case placeNamed(String?)
   case locationToggled(Bool)
   case pushTokenArrived(String)
+  case activityAppeared(ActivityId, title: String, ActivityState)
+  case activityPushed(ActivityId, ActivityState)
+  case activityLifecycle(ActivityId, ActivityLifecycle, Stamp)
+  case activityStartTokenArrived(String, Stamp)
+  case activityUpdateTokenArrived(ActivityId, String, Stamp)
+  case directionsFound(ActivityId, RouteDirections, Stamp)
+  case snapshotRendered(ActivityId, MapSnapshotRef)
   case problemDismissed
 }
 
@@ -111,4 +120,11 @@ enum AppEffect: Hashable, Sendable {
   case openFirst([URL])
   case startLocation
   case nameLocation(Coordinate)
+  case watchActivities
+  case startActivity(PocketActivityAttributes, ActivityState, staleAt: EpochMillis?)
+  case updateActivity(ActivityId, ActivityState, staleAt: EpochMillis?)
+  case endActivity(ActivityId, ActivityState, ActivityDismissal)
+  case trackRoute(Bool)
+  case findDirections(DirectionsRequest)
+  case renderSnapshot(SnapshotRequest)
 }

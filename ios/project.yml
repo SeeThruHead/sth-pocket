@@ -26,6 +26,7 @@ targets:
     dependencies:
       - target: PocketService
       - target: PocketContent
+      - target: PocketWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket
@@ -34,7 +35,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Pocket
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Pocket attaches where you are to questions, for distances, walking routes and open-now.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Pocket attaches where you are to questions, for distances, walking routes and open-now. While a directions Live Activity is running, it also follows you to keep the distance, arrival time and map up to date, and ends the activity when you arrive."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
     info:
       path: App/Info.plist
       properties:
@@ -42,7 +44,9 @@ targets:
           - CFBundleURLName: com.shanekeulen.pocket.setup
             CFBundleURLSchemes: [pocket]
         LSApplicationQueriesSchemes: [comgooglemaps]
-        UIBackgroundModes: [remote-notification]
+        UIBackgroundModes: [remote-notification, location]
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
   PocketService:
@@ -51,6 +55,7 @@ targets:
     sources:
       - path: NotificationService
       - path: Shared/Core
+      - path: Shared/Activity
       - path: Shared/Protocol.generated.swift
     settings:
       base:
@@ -93,6 +98,28 @@ targets:
             UNNotificationExtensionInitialContentSizeRatio: 1.0
             UNNotificationExtensionDefaultContentHidden: true
             UNNotificationExtensionUserInteractionEnabled: true
+  PocketWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared/Core
+      - path: Shared/Activity
+      - path: Shared/Protocol.generated.swift
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.widgets
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: $(POCKET_EXTENSION_ENTITLEMENTS)
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket Activities
+    info:
+      path: Widgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   PocketTests:
     type: bundle.unit-test
     platform: iOS
@@ -104,6 +131,7 @@ targets:
         buildPhase: resources
       - path: App/Core
       - path: Shared/Core
+      - path: Shared/Activity
       - path: Shared/Protocol.generated.swift
     settings:
       base:

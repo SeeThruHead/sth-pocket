@@ -4,11 +4,16 @@ typealias Step = (AppState, [AppEffect])
 
 enum Reducer {
   static func reduce(_ state: AppState, _ action: AppAction) -> Step {
+    let (next, effects) = step(state, action)
+    return (next, effects + routeTracking(state, next))
+  }
+
+  private static func step(_ state: AppState, _ action: AppAction) -> Step {
     switch action {
     case let .launched(outbox, log):
       let loaded = with(state) { $0.outbox = Outbox.merging($0.outbox, outbox); $0.log = log }
       let (connected, effects) = connect(loaded)
-      return (connected, effects + [.startLocation])
+      return (connected, effects + [.startLocation, .watchActivities])
     case let .foregrounded(outbox):
       return foregrounded(state, outbox)
     case let .connectionSet(connection):
@@ -55,14 +60,30 @@ enum Reducer {
       return connectionSet(with(state) { $0.sheet = nil }, connection)
     case let .locationAccessChanged(access):
       return (with(state) { $0.locationAccess = access }, [])
-    case let .locationUpdated(location):
-      return located(state, location)
+    case let .locationUpdated(location, stamp):
+      let (placed, naming) = located(state, location)
+      let (tracked, tracking) = routesTracked(placed, location, stamp)
+      return (tracked, naming + tracking)
     case let .placeNamed(name):
       return (with(state) { $0.placeName = name }, [])
     case let .locationToggled(on):
       return (with(state) { $0.locationOn = on }, [])
     case let .pushTokenArrived(token):
       return register(with(state) { $0.pushToken = token })
+    case let .activityAppeared(id, title, content):
+      return activityAppeared(state, id, title: title, content)
+    case let .activityPushed(id, content):
+      return activityPushed(state, id, content)
+    case let .activityLifecycle(id, lifecycle, stamp):
+      return activityLifecycle(state, id, lifecycle, stamp)
+    case let .activityStartTokenArrived(token, stamp):
+      return activityStartTokenArrived(state, token, stamp)
+    case let .activityUpdateTokenArrived(id, token, stamp):
+      return activityUpdateTokenArrived(state, id, token, stamp)
+    case let .directionsFound(id, directions, stamp):
+      return directionsFound(state, id, directions, stamp)
+    case let .snapshotRendered(id, ref):
+      return snapshotRendered(state, id, ref)
     case .problemDismissed:
       return (with(state) { $0.problem = nil }, [])
     }
@@ -115,7 +136,8 @@ enum Reducer {
       $0.inFlight = Set($0.outbox.map(\.key))
     }
     let (registered, registering) = register(next)
-    return (registered, [subscribeOrList(state.log)] + state.outbox.map { .send($0.request) } + registering)
+    let activities = AppEffect.send(.subscribeActivities(ActivitySubscription(deviceId: state.deviceId)))
+    return (registered, [subscribeOrList(state.log), activities] + state.outbox.map { .send($0.request) } + registering)
   }
 
   private static func subscribeOrList(_ log: ConversationLog?) -> AppEffect {
@@ -149,6 +171,15 @@ enum Reducer {
       return (with(state) { $0.log = nil }, [.send(.listConversations)])
     case .subscriptionEnded:
       return (state, [.closeSocket])
+    case let .activityChanged(changes):
+      return changes.reduce((state, [AppEffect]())) { step, change in
+        let (next, effects) = activityChanged(step.0, change)
+        return (next, step.1 + effects)
+      }
+    case let .activitySettled(key, settlement):
+      return activitySettled(state, key, settlement)
+    case .activitiesEnded:
+      return (state, [])
     }
   }
 
@@ -180,7 +211,7 @@ enum Reducer {
     return (next, [.deleteOutbox(key)])
   }
 
-  private static func enqueue(_ state: AppState, _ item: OutboxItem) -> Step {
+  static func enqueue(_ state: AppState, _ item: OutboxItem) -> Step {
     let live = state.link == .live
     let next = with(state) {
       $0.outbox = $0.outbox + [item]

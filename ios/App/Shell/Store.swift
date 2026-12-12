@@ -13,6 +13,8 @@ final class Store {
   @ObservationIgnored private var socket: RpcSocket?
   @ObservationIgnored private var keepAlive: Timer?
   @ObservationIgnored private let location = LocationService()
+  @ObservationIgnored private let liveActivities = LiveActivityService()
+  @ObservationIgnored private let routes = RouteService()
   @ObservationIgnored private let outbox = OutboxStore.shared
 
   init() {
@@ -26,6 +28,8 @@ final class Store {
 
   func start() {
     location.deliver = { [weak self] action in self?.send(action) }
+    liveActivities.deliver = { [weak self] action in self?.send(action) }
+    routes.deliver = { [weak self] action in self?.send(action) }
     send(.launched(outbox: outbox.all(), log: LogStore.load()))
     keepAlive = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.socket?.ping() }
@@ -39,7 +43,7 @@ final class Store {
   }
 
   func stamp() -> Stamp {
-    Stamp(key: IdempotencyKey(UUID().uuidString), at: EpochMillis(Int(Date().timeIntervalSince1970 * 1000)))
+    .now()
   }
 
   func foregrounded() {
@@ -73,6 +77,20 @@ final class Store {
       location.start()
     case let .nameLocation(at):
       location.name(at)
+    case .watchActivities:
+      liveActivities.watch()
+    case let .startActivity(attributes, content, staleAt):
+      liveActivities.start(attributes, content, staleAt: staleAt)
+    case let .updateActivity(id, content, staleAt):
+      liveActivities.update(id, content, staleAt: staleAt)
+    case let .endActivity(id, content, dismissal):
+      liveActivities.end(id, content, dismissal)
+    case let .trackRoute(on):
+      location.trackRoute(on)
+    case let .findDirections(request):
+      routes.directions(request)
+    case let .renderSnapshot(request):
+      routes.snapshot(request)
     }
   }
 
@@ -106,6 +124,15 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
   var deliver: (AppAction) -> Void = { _ in }
   private let manager = CLLocationManager()
   private let geocoder = CLGeocoder()
+  private var routeSession: CLBackgroundActivitySession?
+
+  func trackRoute(_ on: Bool) {
+    manager.distanceFilter = on ? 10 : 50
+    manager.desiredAccuracy = on ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+    manager.allowsBackgroundLocationUpdates = on
+    routeSession?.invalidate()
+    routeSession = on ? CLBackgroundActivitySession() : nil
+  }
 
   func start() {
     manager.delegate = self
@@ -140,7 +167,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
       accuracyMetres: latest.horizontalAccuracy >= 0 ? latest.horizontalAccuracy : nil,
       capturedAt: EpochMillis(Int(latest.timestamp.timeIntervalSince1970 * 1000))
     )
-    DispatchQueue.main.async { MainActor.assumeIsolated { self.deliver(.locationUpdated(location)) } }
+    DispatchQueue.main.async { MainActor.assumeIsolated { self.deliver(.locationUpdated(location, .now())) } }
   }
 
   nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
@@ -151,5 +178,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     case .denied, .restricted: .denied
     default: .unknown
     }
+  }
+}
+
+extension Stamp {
+  static func now() -> Stamp {
+    Stamp(key: IdempotencyKey(UUID().uuidString), at: EpochMillis.of(Date()))
   }
 }

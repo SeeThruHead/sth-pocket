@@ -52,7 +52,7 @@ final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterD
 
   nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
     guard let info = PushInfo.of(response.notification.request.content.userInfo) else { return }
-    let stamp = Stamp(key: IdempotencyKey(UUID().uuidString), at: EpochMillis(Int(Date().timeIntervalSince1970 * 1000)))
+    let stamp = Stamp.now()
     let text = (response as? UNTextInputNotificationResponse)?.userText
     let item = NotificationActions.item(actionIdentifier: response.actionIdentifier, text: text, info: info, stamp: stamp)
 

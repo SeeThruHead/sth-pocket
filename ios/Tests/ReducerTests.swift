@@ -7,14 +7,14 @@ struct ReducerTests {
     let (state, effects) = Reducer.reduce(Samples.state(), .launched(outbox: [], log: nil))
 
     #expect(state.link == .connecting)
-    #expect(effects == [.connect(Samples.connection, generation: 1), .startLocation])
+    #expect(effects == [.connect(Samples.connection, generation: 1), .startLocation, .watchActivities])
   }
 
   @Test func launchingWithoutAServerStaysIdle() {
     let (state, effects) = Reducer.reduce(Samples.state(connection: nil), .launched(outbox: [], log: nil))
 
     #expect(state.link == .idle)
-    #expect(effects == [.startLocation])
+    #expect(effects == [.startLocation, .watchActivities])
   }
 
   @Test func openingWithoutAConversationListsThem() {
@@ -22,7 +22,7 @@ struct ReducerTests {
     let (state, effects) = Reducer.reduce(launched, .socketOpened(generation: 1))
 
     #expect(state.link == .live)
-    #expect(effects == [.send(.listConversations)])
+    #expect(effects == [.send(.listConversations), Samples.subscribeActivities])
   }
 
   @Test func listingPicksTheLatestAndSubscribes() {
@@ -37,7 +37,7 @@ struct ReducerTests {
     let (launched, _) = Reducer.reduce(Samples.state(), .launched(outbox: [], log: Samples.log()))
     let (_, effects) = Reducer.reduce(launched, .socketOpened(generation: 1))
 
-    #expect(effects == [.send(.subscribe(SubscribeRequest(conversationId: Samples.conversationId, sinceRevision: Revision(1))))])
+    #expect(effects == [.send(.subscribe(SubscribeRequest(conversationId: Samples.conversationId, sinceRevision: Revision(1)))), Samples.subscribeActivities])
   }
 
   @Test func eventsFromAnOldSocketAreIgnored() {

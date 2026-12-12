@@ -1,0 +1,480 @@
+{
+  "states": [
+    {
+      "name": "route walking with a map",
+      "state": {
+        "_tag": "route",
+        "destination": {
+          "name": "Colosseum",
+          "at": {
+            "lat": 41.8902,
+            "lng": 12.4922
+          }
+        },
+        "mode": "walk",
+        "remainingMetres": 1840,
+        "eta": 1765551380000,
+        "progress": 0.12,
+        "nextStep": "Head south on Via della Rotonda",
+        "mapSnapshot": "trip-colosseum-1"
+      }
+    },
+    {
+      "name": "route driving without a map",
+      "state": {
+        "_tag": "route",
+        "destination": {
+          "name": "Colosseum",
+          "at": {
+            "lat": 41.8902,
+            "lng": 12.4922
+          }
+        },
+        "mode": "drive",
+        "remainingMetres": 12400,
+        "eta": 1765551080000,
+        "progress": 0.5,
+        "nextStep": ""
+      }
+    },
+    {
+      "name": "route by transit",
+      "state": {
+        "_tag": "route",
+        "destination": {
+          "name": "Colosseum",
+          "at": {
+            "lat": 41.8902,
+            "lng": 12.4922
+          }
+        },
+        "mode": "transit",
+        "remainingMetres": 3100,
+        "eta": 1765550900000,
+        "progress": 0,
+        "nextStep": "Tram 8 to Arenula"
+      }
+    },
+    {
+      "name": "route arrived",
+      "state": {
+        "_tag": "route",
+        "destination": {
+          "name": "Colosseum",
+          "at": {
+            "lat": 41.8902,
+            "lng": 12.4922
+          }
+        },
+        "mode": "walk",
+        "remainingMetres": 0,
+        "eta": 1765550000000,
+        "progress": 1,
+        "nextStep": "Arrived"
+      }
+    },
+    {
+      "name": "deploy running with an eta",
+      "state": {
+        "_tag": "progress",
+        "title": "Deploy sth-encode 2.3",
+        "subtitle": "STHBAZZ · build 412",
+        "progress": {
+          "_tag": "fraction",
+          "value": 0.4
+        },
+        "step": "Building image",
+        "status": "running",
+        "eta": 1765550360000
+      }
+    },
+    {
+      "name": "deploy running indeterminate",
+      "state": {
+        "_tag": "progress",
+        "title": "Deploy sth-encode 2.3",
+        "subtitle": "STHBAZZ · build 412",
+        "progress": {
+          "_tag": "indeterminate"
+        },
+        "step": "Waiting for a runner",
+        "status": "running"
+      }
+    },
+    {
+      "name": "deploy done",
+      "state": {
+        "_tag": "progress",
+        "title": "Deploy sth-encode 2.3",
+        "subtitle": "STHBAZZ · build 412",
+        "progress": {
+          "_tag": "fraction",
+          "value": 1
+        },
+        "step": "Live on STHBAZZ",
+        "status": "done"
+      }
+    },
+    {
+      "name": "deploy failed",
+      "state": {
+        "_tag": "progress",
+        "title": "Deploy sth-encode 2.3",
+        "subtitle": "STHBAZZ · build 412",
+        "progress": {
+          "_tag": "fraction",
+          "value": 0.7
+        },
+        "step": "Health check failed",
+        "status": "failed"
+      }
+    },
+    {
+      "name": "countdown to a train",
+      "state": {
+        "_tag": "countdown",
+        "title": "Frecciarossa to Florence",
+        "target": 1765552520000
+      }
+    },
+    {
+      "name": "a kind newer than the app",
+      "state": {
+        "_tag": "delivery",
+        "title": "Deploy sth-encode 2.3",
+        "subtitle": "STHBAZZ · build 412",
+        "progress": {
+          "_tag": "fraction",
+          "value": 0.4
+        },
+        "step": "Building image",
+        "status": "running",
+        "eta": 1765550360000
+      }
+    }
+  ],
+  "changes": [
+    {
+      "name": "start",
+      "change": {
+        "id": "trip-colosseum",
+        "start": {
+          "title": "To the Colosseum",
+          "state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "walk",
+            "remainingMetres": 1840,
+            "eta": 1765551380000,
+            "progress": 0.12,
+            "nextStep": "Head south on Via della Rotonda",
+            "mapSnapshot": "trip-colosseum-1"
+          },
+          "staleAt": 1765553600000
+        }
+      }
+    },
+    {
+      "name": "start without a stale date",
+      "change": {
+        "id": "trip-colosseum",
+        "start": {
+          "title": "Deploy sth-encode",
+          "state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 0.4
+            },
+            "step": "Building image",
+            "status": "running",
+            "eta": 1765550360000
+          }
+        }
+      }
+    },
+    {
+      "name": "update",
+      "change": {
+        "id": "trip-colosseum",
+        "update": {
+          "state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "drive",
+            "remainingMetres": 12400,
+            "eta": 1765551080000,
+            "progress": 0.5,
+            "nextStep": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "end by default",
+      "change": {
+        "id": "trip-colosseum",
+        "end": {
+          "state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "walk",
+            "remainingMetres": 0,
+            "eta": 1765550000000,
+            "progress": 1,
+            "nextStep": "Arrived"
+          },
+          "dismiss": "default"
+        }
+      }
+    },
+    {
+      "name": "end immediately",
+      "change": {
+        "id": "trip-colosseum",
+        "end": {
+          "state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 1
+            },
+            "step": "Live on STHBAZZ",
+            "status": "done"
+          },
+          "dismiss": "immediate"
+        }
+      }
+    },
+    {
+      "name": "end after 30 minutes",
+      "change": {
+        "id": "trip-colosseum",
+        "end": {
+          "state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 0.7
+            },
+            "step": "Health check failed",
+            "status": "failed"
+          },
+          "dismiss": "after-30m"
+        }
+      }
+    },
+    {
+      "name": "end after 2 hours",
+      "change": {
+        "id": "trip-colosseum",
+        "end": {
+          "state": {
+            "_tag": "countdown",
+            "title": "Frecciarossa to Florence",
+            "target": 1765552520000
+          },
+          "dismiss": "after-2h"
+        }
+      }
+    }
+  ],
+  "pushes": [
+    {
+      "name": "start",
+      "payload": {
+        "aps": {
+          "event": "start",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "walk",
+            "remainingMetres": 1840,
+            "eta": 1765551380000,
+            "progress": 0.12,
+            "nextStep": "Head south on Via della Rotonda",
+            "mapSnapshot": "trip-colosseum-1"
+          },
+          "stale-date": 1765553600,
+          "attributes-type": "PocketActivityAttributes",
+          "attributes": {
+            "schemaVersion": 1,
+            "id": "trip-colosseum",
+            "title": "To the Colosseum"
+          },
+          "alert": {
+            "title": "To the Colosseum",
+            "body": "Head south on Via della Rotonda"
+          }
+        }
+      }
+    },
+    {
+      "name": "start without a stale date",
+      "payload": {
+        "aps": {
+          "event": "start",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 0.4
+            },
+            "step": "Building image",
+            "status": "running",
+            "eta": 1765550360000
+          },
+          "attributes-type": "PocketActivityAttributes",
+          "attributes": {
+            "schemaVersion": 1,
+            "id": "trip-colosseum",
+            "title": "Deploy sth-encode"
+          },
+          "alert": {
+            "title": "Deploy sth-encode",
+            "body": "Building image"
+          }
+        }
+      }
+    },
+    {
+      "name": "update",
+      "payload": {
+        "aps": {
+          "event": "update",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "drive",
+            "remainingMetres": 12400,
+            "eta": 1765551080000,
+            "progress": 0.5,
+            "nextStep": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "end by default",
+      "payload": {
+        "aps": {
+          "event": "end",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "route",
+            "destination": {
+              "name": "Colosseum",
+              "at": {
+                "lat": 41.8902,
+                "lng": 12.4922
+              }
+            },
+            "mode": "walk",
+            "remainingMetres": 0,
+            "eta": 1765550000000,
+            "progress": 1,
+            "nextStep": "Arrived"
+          }
+        }
+      }
+    },
+    {
+      "name": "end immediately",
+      "payload": {
+        "aps": {
+          "event": "end",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 1
+            },
+            "step": "Live on STHBAZZ",
+            "status": "done"
+          },
+          "dismissal-date": 1765550000
+        }
+      }
+    },
+    {
+      "name": "end after 30 minutes",
+      "payload": {
+        "aps": {
+          "event": "end",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "progress",
+            "title": "Deploy sth-encode 2.3",
+            "subtitle": "STHBAZZ · build 412",
+            "progress": {
+              "_tag": "fraction",
+              "value": 0.7
+            },
+            "step": "Health check failed",
+            "status": "failed"
+          },
+          "dismissal-date": 1765551800
+        }
+      }
+    },
+    {
+      "name": "end after 2 hours",
+      "payload": {
+        "aps": {
+          "event": "end",
+          "timestamp": 1765550000,
+          "content-state": {
+            "_tag": "countdown",
+            "title": "Frecciarossa to Florence",
+            "target": 1765552520000
+          },
+          "dismissal-date": 1765557200
+        }
+      }
+    }
+  ]
+}

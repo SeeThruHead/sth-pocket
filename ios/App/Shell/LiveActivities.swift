@@ -1,0 +1,216 @@
+@preconcurrency import ActivityKit
+import Foundation
+@preconcurrency import MapKit
+import UIKit
+
+typealias PocketActivity = Activity<PocketActivityAttributes>
+
+@MainActor
+final class LiveActivityService {
+  var deliver: (AppAction) -> Void = { _ in }
+  private var followed: Set<String> = []
+
+  func watch() {
+    PocketActivity.activities.forEach(follow)
+    Task { @MainActor in await PocketActivity.activityUpdates.each { activity in self.follow(activity) } }
+    Task { @MainActor in
+      await PocketActivity.pushToStartTokenUpdates.each { token in self.deliver(.activityStartTokenArrived(Hex.of(token), .now())) }
+    }
+  }
+
+  func start(_ attributes: PocketActivityAttributes, _ state: ActivityState, staleAt: EpochMillis?) {
+    let content = ActivityContent(state: state, staleDate: staleAt?.date)
+    let started = (try? PocketActivity.request(attributes: attributes, content: content, pushType: .token))
+      ?? (try? PocketActivity.request(attributes: attributes, content: content, pushType: nil))
+    guard let started else { return appLog.notice("could not start activity \(attributes.id.rawValue, privacy: .public)") }
+    follow(started)
+  }
+
+  func update(_ id: ActivityId, _ state: ActivityState, staleAt: EpochMillis?) {
+    let content = ActivityContent(state: state, staleDate: staleAt?.date)
+    Self.running(id).forEach { activity in Task { await activity.update(content) } }
+  }
+
+  func end(_ id: ActivityId, _ state: ActivityState, _ dismissal: ActivityDismissal) {
+    let content = ActivityContent(state: state, staleDate: nil)
+    let policy = Self.policy(dismissal)
+    Self.running(id).forEach { activity in Task { await activity.end(content, dismissalPolicy: policy) } }
+  }
+
+  private func follow(_ activity: PocketActivity) {
+    let id = activity.attributes.id
+    guard !followed.contains(activity.id) else { return }
+    followed.insert(activity.id)
+    deliver(.activityAppeared(id, title: activity.attributes.title, activity.content.state))
+    Task { @MainActor in
+      await activity.pushTokenUpdates.each { token in self.deliver(.activityUpdateTokenArrived(id, Hex.of(token), .now())) }
+    }
+    Task { @MainActor in
+      await activity.contentUpdates.each { content in self.deliver(.activityPushed(id, content.state)) }
+    }
+    Task { @MainActor in
+      await activity.activityStateUpdates.each { phase in self.deliver(.activityLifecycle(id, Self.lifecycle(phase), .now())) }
+    }
+  }
+
+  private static func running(_ id: ActivityId) -> [PocketActivity] {
+    PocketActivity.activities.filter { $0.attributes.id == id }
+  }
+
+  private static func policy(_ dismissal: ActivityDismissal) -> ActivityUIDismissalPolicy {
+    switch dismissal {
+    case .immediate: .immediate
+    case .byDefault: .default
+    case let .after(seconds): .after(Date().addingTimeInterval(Double(seconds)))
+    }
+  }
+
+  private static func lifecycle(_ phase: ActivityKit.ActivityState) -> ActivityLifecycle {
+    switch phase {
+    case .ended: .ended
+    case .dismissed: .dismissed
+    case .stale: .stale
+    default: .active
+    }
+  }
+}
+
+@MainActor
+final class RouteService {
+  var deliver: (AppAction) -> Void = { _ in }
+  private static let snapshotSize = CGSize(width: 360, height: 160)
+  private static let pathLimit = 160
+
+  func directions(_ request: DirectionsRequest) {
+    let query = MKDirections.Request()
+    query.source = MKMapItem(location: CLLocation(latitude: request.from.lat, longitude: request.from.lng), address: nil)
+    query.destination = MKMapItem(location: CLLocation(latitude: request.to.lat, longitude: request.to.lng), address: nil)
+    query.transportType = Self.transport(request.mode)
+    Task { @MainActor [weak self] in
+      guard let route = try? await MKDirections(request: query).calculate().routes.first else {
+        return appLog.notice("no directions to \(request.id.rawValue, privacy: .public)")
+      }
+      let directions = RouteDirections(from: request.from, travel: Self.travel(route), path: Self.path(route.polyline))
+      self?.deliver(.directionsFound(request.id, directions, .now()))
+    }
+  }
+
+  func snapshot(_ request: SnapshotRequest) {
+    let options = MKMapSnapshotter.Options()
+    options.region = MapFrame.region([request.from, request.to] + request.path)
+    options.size = Self.snapshotSize
+    options.scale = 2
+    options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
+    options.pointOfInterestFilter = .excludingAll
+    MKMapSnapshotter(options: options).start { [weak self] snapshot, error in
+      guard let snapshot else { return appLog.notice("no snapshot: \(error?.localizedDescription ?? "none", privacy: .public)") }
+      let saved = MapDrawing.png(snapshot, request).map { SnapshotFiles.save($0, request) } ?? false
+      guard saved else { return }
+      MainActor.assumeIsolated { self?.deliver(.snapshotRendered(request.id, request.ref)) }
+    }
+  }
+
+  private static func transport(_ mode: RouteMode) -> MKDirectionsTransportType {
+    switch mode {
+    case .walk, .transit: .walking
+    case .drive: .automobile
+    }
+  }
+
+  private static func travel(_ route: MKRoute) -> Travel {
+    let nextStep = route.steps.map(\.instructions).first { !$0.isEmpty } ?? ""
+    return Travel(seconds: route.expectedTravelTime, metres: route.distance, nextStep: nextStep)
+  }
+
+  private static func path(_ line: MKPolyline) -> [Coordinate] {
+    let count = line.pointCount
+    let stride = max(1, count / pathLimit)
+    let points = line.points()
+    return Swift.stride(from: 0, to: count, by: stride).map { index in
+      let coordinate = points[index].coordinate
+      return Coordinate(lat: coordinate.latitude, lng: coordinate.longitude)
+    } + (count > 0 ? [Coordinate(lat: points[count - 1].coordinate.latitude, lng: points[count - 1].coordinate.longitude)] : [])
+  }
+}
+
+enum MapFrame {
+  static let minimumSpan = 0.004
+  static let padding = 1.5
+
+  static func region(_ coordinates: [Coordinate]) -> MKCoordinateRegion {
+    let lats = coordinates.map(\.lat)
+    let lngs = coordinates.map(\.lng)
+    let (minLat, maxLat) = (lats.min() ?? 0, lats.max() ?? 0)
+    let (minLng, maxLng) = (lngs.min() ?? 0, lngs.max() ?? 0)
+    let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
+    let span = MKCoordinateSpan(
+      latitudeDelta: max(minimumSpan, (maxLat - minLat) * padding),
+      longitudeDelta: max(minimumSpan, (maxLng - minLng) * padding * 1.4)
+    )
+    return MKCoordinateRegion(center: center, span: span)
+  }
+}
+
+enum MapDrawing {
+  static func png(_ snapshot: MKMapSnapshotter.Snapshot, _ request: SnapshotRequest) -> Data? {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = snapshot.image.scale
+    let renderer = UIGraphicsImageRenderer(size: snapshot.image.size, format: format)
+    let point = { (coordinate: Coordinate) in snapshot.point(for: CLLocationCoordinate2D(latitude: coordinate.lat, longitude: coordinate.lng)) }
+    return renderer.pngData { context in
+      snapshot.image.draw(at: .zero)
+      line(through: request.path.map(point), in: context.cgContext)
+      dot(at: point(request.to), colour: .white, ring: UIColor(white: 0.1, alpha: 1), radius: 7, in: context.cgContext)
+      dot(at: point(request.from), colour: .systemBlue, ring: .white, radius: 7, in: context.cgContext)
+    }
+  }
+
+  private static func line(through points: [CGPoint], in context: CGContext) {
+    guard let first = points.first else { return }
+    context.setStrokeColor(UIColor.systemBlue.cgColor)
+    context.setLineWidth(5)
+    context.setLineCap(.round)
+    context.setLineJoin(.round)
+    context.move(to: first)
+    context.addLines(between: points)
+    context.strokePath()
+  }
+
+  private static func dot(at point: CGPoint, colour: UIColor, ring: UIColor, radius: CGFloat, in context: CGContext) {
+    let outer = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+    context.setFillColor(ring.cgColor)
+    context.fillEllipse(in: outer)
+    context.setFillColor(colour.cgColor)
+    context.fillEllipse(in: outer.insetBy(dx: 2.5, dy: 2.5))
+  }
+}
+
+enum SnapshotFiles {
+  static func save(_ png: Data, _ request: SnapshotRequest) -> Bool {
+    let folder = MapSnapshots.folder(in: AppGroup.folder)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    guard (try? png.write(to: MapSnapshots.file(request.ref, in: AppGroup.folder), options: .atomic)) != nil else { return false }
+    let kept = MapSnapshots.file(request.ref, in: AppGroup.folder).lastPathComponent
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    files
+      .filter { $0.lastPathComponent.hasPrefix("\(request.id.rawValue)-") && $0.lastPathComponent != kept }
+      .forEach { try? FileManager.default.removeItem(at: $0) }
+    return true
+  }
+}
+
+enum Hex {
+  static func of(_ data: Data) -> String {
+    data.map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+extension AsyncSequence {
+  @MainActor func each(_ body: @MainActor (Element) -> Void) async {
+    do {
+      for try await element in self { body(element) }
+    } catch {
+      return
+    }
+  }
+}
