@@ -35,8 +35,8 @@ jobs:
           GITEA_NPM_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
         run: |
           cd "$RUNNER_TEMP/packages"
+          test -n "$GITEA_NPM_TOKEN"
           umask 077
-          printf '//gitea.sthloc.vip/api/packages/sth/npm/:_authToken=${GITEA_NPM_TOKEN}\n' > .npmrc
-          printf '{"name":"publish-scratch","private":true}\n' > package.json
-          bun publish ./sth-pocket-protocol-*.tgz --registry https://gitea.sthloc.vip/api/packages/sth/npm/
-          bun publish ./sth-pocket-views-*.tgz --registry https://gitea.sthloc.vip/api/packages/sth/npm/
+          printf '@sth-pocket:registry=https://gitea.sthloc.vip/api/packages/sth/npm/\n//gitea.sthloc.vip/api/packages/sth/npm/:_authToken=%s\n' "$GITEA_NPM_TOKEN" > publish.npmrc
+          npm publish ./sth-pocket-protocol-*.tgz --userconfig ./publish.npmrc
+          npm publish ./sth-pocket-views-*.tgz --userconfig ./publish.npmrc
