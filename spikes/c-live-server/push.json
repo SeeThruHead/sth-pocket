@@ -1,0 +1,9 @@
+{
+  "aps": {
+    "alert": { "title": "homelab", "body": "Deploy sth-encode 2.3 to STHBAZZ?" },
+    "category": "POCKET_VIEW",
+    "mutable-content": 1
+  },
+  "messageId": "msg-deploy-23",
+  "server": "ws://localhost:8793/rpc"
+}

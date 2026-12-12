@@ -1,0 +1,88 @@
+name: PocketLive
+options:
+  bundleIdPrefix: com.shanekeulen.pocket
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  PocketLive:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pocket
+      - path: Shared
+      - path: NotificationContent/NotificationViewController.swift
+    dependencies:
+      - target: PocketLiveService
+      - target: PocketLiveContent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.clive
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket C
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+    info:
+      path: Pocket/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIBackgroundModes: [remote-notification]
+  PocketLiveService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+      - path: Shared/Tree.swift
+      - path: Shared/Wire.swift
+      - path: Shared/PushedView.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.clive.service
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket C Service
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+  PocketLiveContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationContent
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shanekeulen.pocket.clive.content
+        INFOPLIST_KEY_CFBundleDisplayName: Pocket C View
+    info:
+      path: NotificationContent/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
+          NSExtensionAttributes:
+            UNNotificationExtensionCategory: [POCKET_VIEW]
+            UNNotificationExtensionInitialContentSizeRatio: 1.4
+            UNNotificationExtensionDefaultContentHidden: true
+            UNNotificationExtensionUserInteractionEnabled: true
+schemes:
+  PocketLive:
+    build:
+      targets:
+        PocketLive: all
+    run:
+      config: Debug

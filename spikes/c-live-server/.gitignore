@@ -1,0 +1,7 @@
+server/replies.log
+server/client-samples.jsonl
+server/server*.log
+server/runs/
+app/Pocket/Info.plist
+app/NotificationContent/Info.plist
+app/NotificationService/Info.plist
