@@ -10,6 +10,25 @@
         "typescript": "7.0.2",
       },
     },
+    "apps/cli": {
+      "name": "@sth-pocket/cli",
+      "bin": {
+        "pocket": "dist/pocket",
+      },
+      "dependencies": {
+        "@effect/platform-bun": "4.2.0",
+        "@sth-pocket/protocol": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.67.7",
+        "@effect/vitest": "4.2.0",
+        "@types/bun": "1.4.3",
+        "oxlint": "1.91.0",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
     "apps/server": {
       "name": "@sth-pocket/server",
       "dependencies": {
@@ -168,6 +187,8 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.4.0", "", { "os": "win32", "cpu": "x64" }, "sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
+
+    "@sth-pocket/cli": ["@sth-pocket/cli@workspace:apps/cli"],
 
     "@sth-pocket/protocol": ["@sth-pocket/protocol@workspace:packages/protocol"],
 

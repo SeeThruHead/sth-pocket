@@ -1,0 +1,29 @@
+{
+  "name": "@sth-pocket/cli",
+  "private": true,
+  "type": "module",
+  "bin": { "pocket": "dist/pocket" },
+  "exports": {
+    "./Pocket": "./src/Pocket.ts"
+  },
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "build": "bun build --compile --minify src/main.ts --outfile dist/pocket",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../oxlintrc.json src test",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.0",
+    "@sth-pocket/protocol": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.67.7",
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "1.4.3",
+    "oxlint": "1.91.0",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  }
+}
