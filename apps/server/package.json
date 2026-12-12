@@ -6,6 +6,7 @@
     "start": "bun run src/main.ts",
     "token:new": "bun run src/cli/token.ts",
     "send": "bun run src/cli/send.ts",
+    "ask": "bun run src/cli/ask.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json",
     "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../oxlintrc.json src test",
     "test": "bun --bun vitest run"
