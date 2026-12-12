@@ -63,11 +63,15 @@ const simulatorTargets = (devices: ReadonlyArray<Registration>): ReadonlyArray<P
   return simulators.length === 0 ? [AccountTarget.make({})] : simulators
 }
 
-const simulatorPushCommand = (bundleId: string, payload: Push.PushPayload) =>
+const simulatorPushCommand = (request: {
+  readonly device: string
+  readonly bundleId: string
+  readonly payload: Push.PushPayload
+}) =>
   [
     "f=$(mktemp)",
-    `echo ${Base64.encode(payloadJson(payload))} | base64 -d > "$f"`,
-    `xcrun simctl push booted ${bundleId} "$f"`,
+    `echo ${Base64.encode(payloadJson(request.payload))} | base64 -d > "$f"`,
+    `xcrun simctl push ${request.device} ${request.bundleId} "$f"`,
     "status=$?",
     'rm -f "$f"',
     "exit $status"
@@ -202,7 +206,13 @@ export class Pusher extends Context.Service<Pusher, {
             return yield* new PushFailed({ message: `The bundle id ${bundleId} is not safe to pass to a shell.` })
           }
 
-          yield* spawner.string(ChildProcess.make("bash", [settings.macScript, "run", simulatorPushCommand(bundleId, job.payload)])).pipe(
+          if (!bundlePattern.test(settings.device)) {
+            return yield* new PushFailed({ message: `The simulator ${settings.device} is not safe to pass to a shell.` })
+          }
+
+          const command = simulatorPushCommand({ device: settings.device, bundleId, payload: job.payload })
+
+          yield* spawner.string(ChildProcess.make("bash", [settings.macScript, "run", command])).pipe(
             Effect.timeout("90 seconds"),
             Effect.mapError((cause) => new PushFailed({ message: `xcrun simctl push failed on the Mac mini: ${String(cause)}` }))
           )

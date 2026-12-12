@@ -14,6 +14,10 @@ const decodeMessageId = Schema.decodeUnknownOption(Ids.MessageId)
 
 const unauthorized = HttpServerResponse.text("A valid bearer token is required.\n", { status: 401 })
 
+const clientHeader = "x-pocket-client"
+
+const appClient = "app"
+
 const notFound = HttpServerResponse.text("No such message.\n", { status: 404 })
 
 export const Routes = Layer.effectDiscard(Effect.gen(function*() {
@@ -41,11 +45,23 @@ export const Routes = Layer.effectDiscard(Effect.gen(function*() {
       return yield* respond(who.value)
     })
 
-  const agentSocket = (agentId: Ids.AgentId) =>
+  const exclusiveSocket = <E, R>(holder: string, socket: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.gen(function*() {
-      const replaced = yield* connections.claim(`agent:${agentId}`)
+      const replaced = yield* connections.claim(holder)
 
-      return yield* Effect.raceFirst(agent.httpEffect, Effect.as(Deferred.await(replaced), HttpServerResponse.empty()))
+      return yield* Effect.raceFirst(socket, Effect.as(Deferred.await(replaced), HttpServerResponse.empty()))
+    })
+
+  const agentSocket = (agentId: Ids.AgentId) => exclusiveSocket(`agent:${agentId}`, agent.httpEffect)
+
+  const phoneSocket = (name: string) =>
+    Effect.gen(function*() {
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const client = request.headers[clientHeader]
+
+      if (client !== appClient) return yield* phone.httpEffect
+
+      return yield* exclusiveSocket(`phone:${name}:${appClient}`, phone.httpEffect)
     })
 
   const messageTree = Effect.gen(function*() {
@@ -63,7 +79,7 @@ export const Routes = Layer.effectDiscard(Effect.gen(function*() {
     return HttpServerResponse.text(json, { contentType: "application/json" })
   })
 
-  yield* router.add("GET", "/rpc/phone", authorized(phoneOf, () => phone.httpEffect))
+  yield* router.add("GET", "/rpc/phone", authorized(phoneOf, phoneSocket))
   yield* router.add("GET", "/rpc/agent", authorized(agentOf, agentSocket))
   yield* router.add("GET", "/messages/:messageId", authorized(phoneOf, () => messageTree))
   yield* router.add("GET", "/health", HttpServerResponse.text("ok\n"))

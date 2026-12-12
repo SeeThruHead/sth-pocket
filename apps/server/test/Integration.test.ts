@@ -1,7 +1,7 @@
 import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Conversation, Ids, Push, ViewTree } from "@sth-pocket/protocol"
-import { Array, Context, Deferred, Effect, Fiber, Layer, Match, Option, Predicate, Redacted, Schedule, Schema, Stream } from "effect"
+import { Array, Context, Deferred, Effect, Exit, Fiber, Layer, Match, Option, Predicate, Redacted, Schedule, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
@@ -98,7 +98,8 @@ const fakeAgent = Effect.fn("fakeAgent")(function*(replies: Deferred.Deferred<Co
     Stream.runForEach((delivery) =>
       Match.valueTags(delivery, {
         turn: ({ turn }) => answer(turn),
-        reply: ({ reply }) => Deferred.succeed(replies, reply)
+        reply: ({ reply }) => Deferred.succeed(replies, reply),
+        toolDecision: () => Effect.void
       }).pipe(Effect.andThen(agent.Acknowledge({ agentId: mainAgent, deliveryId: delivery.deliveryId })))
     )
   )
@@ -216,4 +217,42 @@ describe("the pocket server, end to end", () => {
       assert.isTrue(pushes.every((push) => push.payload.pocket.messageId === opened.messageId))
       assert.isTrue(pushes.every((push) => Push.byteLength(push.payload) < Push.apnsLimit))
     }).pipe(Effect.provide(serverLayer)))
+
+  it.live("the app reconnecting closes its previous socket, and a notification extension's socket closes nothing", () =>
+    Effect.gen(function*() {
+      const tokens = yield* Tokens
+      const server = yield* HttpServer.HttpServer
+      const url = `${NetAddress.formatUrlUnsafe(server.address, "ws")}/rpc/phone`
+      const minted = yield* tokens.mint({ kind: "phone", name: "test-phone" })
+      const token = Redacted.value(minted)
+
+      const first = yield* openSocket({ url, token, client: "app" })
+      const second = yield* openSocket({ url, token, client: "app" })
+      const extension = yield* openSocket({ url, token, client: "content" })
+
+      yield* Deferred.await(first.closed).pipe(Effect.timeout("5 seconds"))
+
+      const secondClosed = yield* Deferred.isDone(second.closed)
+      const extensionClosed = yield* Deferred.isDone(extension.closed)
+
+      assert.isFalse(secondClosed)
+      assert.isFalse(extensionClosed)
+    }).pipe(Effect.scoped, Effect.provide(serverLayer)))
 })
+
+const openSocket = (request: { readonly url: string; readonly token: string; readonly client: string }) =>
+  Effect.gen(function*() {
+    const closed = yield* Deferred.make<void>()
+    const headers = { authorization: `Bearer ${request.token}`, "x-pocket-client": request.client }
+    const socket = yield* Effect.acquireRelease(
+      Effect.sync((): WebSocket => Reflect.construct(WebSocket, [request.url, { headers }])),
+      (open) => Effect.sync(() => open.close())
+    )
+
+    yield* Effect.callback<void>((resume) => {
+      socket.addEventListener("open", () => resume(Effect.void))
+    })
+    socket.addEventListener("close", () => Deferred.doneUnsafe(closed, Exit.void))
+
+    return { closed }
+  })

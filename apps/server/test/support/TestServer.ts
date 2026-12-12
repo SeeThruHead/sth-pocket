@@ -18,7 +18,7 @@ export const testConfig = Layer.succeed(
     databaseFile: ":memory:",
     mainAgent,
     mainConversation,
-    push: PushSettings.Simulator({ macScript: "/nonexistent/mac.sh", bundleId: "com.example.test" })
+    push: PushSettings.Simulator({ macScript: "/nonexistent/mac.sh", bundleId: "com.example.test", device: "booted" })
   })
 )
 

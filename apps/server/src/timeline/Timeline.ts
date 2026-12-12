@@ -1,4 +1,4 @@
-import { Conversation, Patch } from "@sth-pocket/protocol"
+import { Conversation, Patch, ViewTree } from "@sth-pocket/protocol"
 import type { Ids } from "@sth-pocket/protocol"
 import { Array, Match, Option, Predicate, Result, Schema } from "effect"
 
@@ -63,6 +63,17 @@ export const withPart = (message: Message, part: Conversation.AnswerPart): Appli
   })
 
 export const isOpen = (message: Message): boolean => message.status === "streaming"
+
+const callsInPart = (part: Part): ReadonlyArray<Ids.ToolCallId> =>
+  Match.valueTags(part, {
+    text: () => [],
+    toolCall: ({ call }) => [call.id],
+    view: ({ view }) =>
+      ViewTree.nodesOf(view.root).flatMap((node) => (Predicate.isTagged(node, "toolCall") ? [node.call.id] : []))
+  })
+
+export const hasToolCall = (message: Message, id: Ids.ToolCallId): boolean =>
+  message.parts.some((part) => callsInPart(part).includes(id))
 
 const entryId = (entry: Conversation.Entry): string =>
   Match.valueTags(entry, {

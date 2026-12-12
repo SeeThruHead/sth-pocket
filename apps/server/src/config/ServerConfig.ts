@@ -9,7 +9,7 @@ export type PushSettings = Data.TaggedEnum<{
     readonly topic: string
     readonly sandbox: boolean
   }
-  Simulator: { readonly macScript: string; readonly bundleId: string }
+  Simulator: { readonly macScript: string; readonly bundleId: string; readonly device: string }
   Pushover: { readonly token: Redacted.Redacted; readonly user: Redacted.Redacted }
 }>
 
@@ -36,8 +36,9 @@ const simulatorSettings = (repository: string) =>
     const bundleId = yield* Config.NonEmptyString("POCKET_SIMULATOR_BUNDLE").pipe(
       Config.withDefault("com.shanekeulen.pocket")
     )
+    const device = yield* Config.NonEmptyString("POCKET_SIMULATOR_DEVICE").pipe(Config.withDefault("booted"))
 
-    return PushSettings.Simulator({ macScript, bundleId })
+    return PushSettings.Simulator({ macScript, bundleId, device })
   })
 
 const pushoverSettings = Effect.gen(function*() {

@@ -18,6 +18,10 @@ const OpenedResult = Schema.fromJsonString(Schema.Struct({ messageId: Ids.Messag
 
 const NoResult = Schema.fromJsonString(Schema.Struct({}))
 
+const ThreadResult = Schema.fromJsonString(Conversation.Thread)
+
+const messageNotFound = (messageId: Ids.MessageId) => new Conversation.MessageNotFound({ messageId })
+
 const answerPush = { interruption: "active", sound: false } as const
 
 const partsOfOutgoing = (outgoing: typeof AgentRpcs.OutgoingMessage.Type): ReadonlyArray<Conversation.MessagePart> => [
@@ -25,7 +29,10 @@ const partsOfOutgoing = (outgoing: typeof AgentRpcs.OutgoingMessage.Type): Reado
   ...(outgoing.view === undefined ? [] : [Conversation.ViewPart.make(outgoing.view)])
 ]
 
-const conversationNotFound =(conversationId: Ids.ConversationId) => new Conversation.ConversationNotFound({ conversationId })
+const threadOf = (message: Conversation.AgentMessage): { readonly threadId?: Ids.ThreadId } =>
+  message.threadId === undefined ? {} : { threadId: message.threadId }
+
+const conversationNotFound = (conversationId: Ids.ConversationId) => new Conversation.ConversationNotFound({ conversationId })
 
 export class Conversations extends Context.Service<Conversations, {
   subscribe(request: typeof PhoneRpcs.SubscribeRequest.Type): Stream.Stream<Conversation.ConversationEvent, Conversation.ConversationNotFound>
@@ -35,6 +42,12 @@ export class Conversations extends Context.Service<Conversations, {
     typeof PhoneRpcs.ReplyAccepted.Type,
     Conversation.ConversationNotFound | Conversation.MessageNotFound
   >
+  acceptDecision(decision: Conversation.ToolDecision): Effect.Effect<
+    typeof PhoneRpcs.DecisionAccepted.Type,
+    Conversation.ConversationNotFound | Conversation.MessageNotFound | Conversation.ToolCallNotFound
+  >
+  acceptThread(request: Conversation.NewThread): Effect.Effect<typeof PhoneRpcs.ThreadAccepted.Type, Conversation.ConversationNotFound>
+  messageById(messageId: Ids.MessageId): Effect.Effect<Conversation.AgentMessage, Conversation.MessageNotFound>
   acceptAnswerChunk(request: {
     readonly agentId: Ids.AgentId
     readonly chunk: Conversation.AnswerChunk
@@ -119,17 +132,11 @@ export class Conversations extends Context.Service<Conversations, {
         return yield* openConversation({ id, agentId })
       })
 
-      const ensureThread = Effect.fnUntraced(function*(request: {
+      const openThread = Effect.fnUntraced(function*(request: {
         readonly conversationId: Ids.ConversationId
-        readonly threadId: Ids.ThreadId | undefined
+        readonly threadId: Ids.ThreadId
         readonly title: string
       }) {
-        if (request.threadId === undefined) return
-
-        const known = yield* store.thread(request.threadId)
-
-        if (Option.isSome(known)) return
-
         const at = yield* now
         const thread: Conversation.Thread = {
           id: request.threadId,
@@ -138,10 +145,60 @@ export class Conversations extends Context.Service<Conversations, {
           createdAt: at,
           updatedAt: at
         }
-        const revision = yield* store.append({ conversationId: request.conversationId, event: StoredEvent.ThreadOpened.make({ thread }) })
 
+        yield* store.append({ conversationId: request.conversationId, event: StoredEvent.ThreadOpened.make({ thread }) })
         yield* store.putThread(thread)
-        yield* Effect.annotateCurrentSpan({ "pocket.revision": revision })
+
+        return thread
+      })
+
+      const retitled = Effect.fnUntraced(function*(thread: Conversation.Thread, title: string) {
+        if (thread.title !== "" || title.trim() === "") return thread
+
+        const named: Conversation.Thread = { ...thread, title: threadTitle(title), updatedAt: yield* now }
+
+        yield* store.append({ conversationId: thread.conversationId, event: StoredEvent.ThreadRetitled.make({ thread: named }) })
+        yield* store.putThread(named)
+
+        return named
+      })
+
+      const ensureThread = Effect.fnUntraced(function*(request: {
+        readonly conversationId: Ids.ConversationId
+        readonly threadId: Ids.ThreadId | undefined
+        readonly title: string
+      }) {
+        const threadId = request.threadId
+
+        if (threadId === undefined) return
+
+        const known = yield* store.thread(threadId)
+
+        yield* Option.match(known, {
+          onNone: () => openThread({ conversationId: request.conversationId, threadId, title: request.title }),
+          onSome: (thread) => retitled(thread, request.title)
+        })
+      })
+
+      const messageById = Effect.fn("Conversations.messageById")(function*(messageId: Ids.MessageId) {
+        const found = yield* store.message(messageId)
+
+        if (Option.isNone(found)) return yield* messageNotFound(messageId)
+
+        return found.value
+      })
+
+      const messageIn = Effect.fnUntraced(function*(request: {
+        readonly conversationId: Ids.ConversationId
+        readonly messageId: Ids.MessageId
+      }) {
+        yield* existing(request.conversationId)
+
+        const message = yield* messageById(request.messageId)
+
+        if (message.conversationId !== request.conversationId) return yield* messageNotFound(request.messageId)
+
+        return message
       })
 
       const addEntry = Effect.fnUntraced(function*(request: {
@@ -237,19 +294,13 @@ export class Conversations extends Context.Service<Conversations, {
           kind: "reply",
           result: NoResult,
           command: Effect.gen(function*() {
-            yield* existing(reply.conversationId)
-
-            const message = yield* store.message(reply.messageId).pipe(
-              Effect.map(Option.filter((found) => found.conversationId === reply.conversationId)),
-              Effect.flatMap(Effect.fromOption),
-              Effect.mapError(() => new Conversation.MessageNotFound({ messageId: reply.messageId }))
-            )
+            const message = yield* messageIn(reply)
             const deliveryId = yield* outbox.newDeliveryId
 
             yield* store.append({ conversationId: reply.conversationId, event: StoredEvent.ReplyAccepted.make({ reply }) })
             yield* outbox.enqueueDelivery({
               agentId: message.agentId,
-              delivery: Conversation.ReplyDelivery.make({ deliveryId, reply })
+              delivery: Conversation.ReplyDelivery.make({ deliveryId, reply, ...threadOf(message) })
             })
 
             return {}
@@ -257,6 +308,52 @@ export class Conversations extends Context.Service<Conversations, {
         })
 
         return { status: outcome.status }
+      })
+
+      const acceptDecision = Effect.fn("Conversations.acceptDecision")(function*(decision: Conversation.ToolDecision) {
+        const outcome = yield* once({
+          key: decision.idempotencyKey,
+          kind: "decision",
+          result: NoResult,
+          command: Effect.gen(function*() {
+            const message = yield* messageIn(decision)
+
+            if (!Timeline.hasToolCall(message, decision.toolCallId)) {
+              return yield* new Conversation.ToolCallNotFound({ messageId: message.id, toolCallId: decision.toolCallId })
+            }
+
+            const deliveryId = yield* outbox.newDeliveryId
+
+            yield* store.append({ conversationId: decision.conversationId, event: StoredEvent.ToolDecided.make({ decision }) })
+            yield* outbox.enqueueDelivery({
+              agentId: message.agentId,
+              delivery: Conversation.ToolDecisionDelivery.make({ deliveryId, decision, ...threadOf(message) })
+            })
+
+            return {}
+          })
+        })
+
+        return { status: outcome.status }
+      })
+
+      const acceptThread = Effect.fn("Conversations.acceptThread")(function*(request: Conversation.NewThread) {
+        const outcome = yield* once({
+          key: request.idempotencyKey,
+          kind: "thread",
+          result: ThreadResult,
+          command: Effect.gen(function*() {
+            yield* existing(request.conversationId)
+
+            const known = yield* store.thread(request.threadId)
+
+            if (Option.isSome(known)) return known.value
+
+            return yield* openThread({ conversationId: request.conversationId, threadId: request.threadId, title: request.title ?? "" })
+          })
+        })
+
+        return { thread: outcome.result, status: outcome.status }
       })
 
       const startedMessage = Effect.fnUntraced(function*(request: {
@@ -394,6 +491,9 @@ export class Conversations extends Context.Service<Conversations, {
         snapshot,
         acceptTurn,
         acceptReply,
+        acceptDecision,
+        acceptThread,
+        messageById,
         acceptAnswerChunk,
         openMessage,
         list: store.conversations,
